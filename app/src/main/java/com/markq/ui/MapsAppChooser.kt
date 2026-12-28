@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import com.markq.R
+import cn.sysu.kcb.R
 
 data class MapsNavTarget(
     val latitude: Double,

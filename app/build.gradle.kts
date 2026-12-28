@@ -18,7 +18,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "com.markq"
+    namespace = "cn.sysu.kcb"
     compileSdk = 35
 
     defaultConfig {
@@ -27,6 +27,7 @@ android {
         targetSdk = 35
         versionCode = versionCodeProp
         versionName = versionNameProp
+        vectorDrawables.useSupportLibrary = true
         buildConfigField("String", "GITHUB_OWNER", "\"pipidu\"")
         buildConfigField("String", "GITHUB_REPO", "\"markQ\"")
     }
@@ -83,6 +84,8 @@ android {
 }
 
 dependencies {
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
@@ -97,12 +100,18 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.security.crypto)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
     implementation(libs.okhttp)
+    implementation(libs.okhttp.logging)
     implementation(libs.cronet.embedded)
     implementation(libs.coil.compose)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.serialization)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

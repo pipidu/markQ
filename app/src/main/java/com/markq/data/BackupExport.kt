@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.data.local.AttachmentStore
 import com.markq.data.local.MarkDatabase
 import com.markq.data.remote.RemoteEntry

@@ -2,7 +2,7 @@ package com.markq.data
 
 import android.content.Context
 import android.net.Uri
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.core.MarkAttachment
 import com.markq.core.MarkEntry
 import com.markq.core.MarkTemplate
@@ -116,6 +116,8 @@ class MarkRepository(
     }
 
     suspend fun exportBackup(): File = BackupExport.write(appContext, db, files)
+
+    suspend fun importBackup(uri: android.net.Uri): Int = BackupImport.read(appContext, uri, db, files)
 
     suspend fun sync() = sync.sync()
 

@@ -3,7 +3,7 @@ package com.markq.ui.setup
 import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.core.NutstoreDav
 import com.markq.core.ShareCode
 import com.markq.data.MarkRepository

@@ -55,7 +55,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.core.MarkColor
 import com.markq.core.MarkQLink
 import com.markq.core.MarkTags

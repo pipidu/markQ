@@ -85,7 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.markq.LocaleHelper
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.core.MarkColor
 import com.markq.core.MarkLastModified
 import com.markq.core.MarkListFilter

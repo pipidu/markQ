@@ -4,7 +4,7 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.core.MarkQLink
 import com.markq.data.MarkRepository
 import com.markq.data.UpdateManager

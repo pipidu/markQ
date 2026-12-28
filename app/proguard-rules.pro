@@ -8,6 +8,8 @@
 -keep class com.markq.** { *; }
 -keepclassmembers class com.markq.** { *; }
 -keep class com.markq.data.remote.IncrementalSyncWorker { *; }
+-keep class cn.sysu.kcb.** { *; }
+-keepclassmembers class cn.sysu.kcb.** { *; }
 
 # kotlinx.serialization
 -dontnote kotlinx.serialization.**

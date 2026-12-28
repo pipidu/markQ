@@ -31,7 +31,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.core.MarkColor
 import com.markq.core.UiThemeDefaults
 import kotlin.math.abs

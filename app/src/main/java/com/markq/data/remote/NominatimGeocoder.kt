@@ -1,6 +1,6 @@
 package com.markq.data.remote
 
-import com.markq.BuildConfig
+import cn.sysu.kcb.BuildConfig
 import com.markq.core.NominatimAddressParts
 import com.markq.core.NominatimPlace
 import java.io.File

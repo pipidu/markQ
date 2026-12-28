@@ -3,7 +3,7 @@ package com.markq.ui.settings
 import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.core.MarkQLink
 import com.markq.core.NutstoreDav
 import com.markq.core.ShareCode
@@ -37,6 +37,7 @@ data class SettingsForm(
     val downloadIndeterminate: Boolean = false,
     val nicknameError: Boolean = false,
     val exporting: Boolean = false,
+    val importing: Boolean = false,
 )
 
 class SettingsViewModel(
@@ -154,6 +155,21 @@ class SettingsViewModel(
                     it.copy(exporting = false, message = err.message ?: app.getString(R.string.error_export_failed))
                 }
             }
+        }
+    }
+
+    fun importBackup(uri: android.net.Uri) {
+        viewModelScope.launch {
+            _form.update { it.copy(importing = true, message = null) }
+            runCatching { repo.importBackup(uri) }
+                .onSuccess {
+                    _form.update { it.copy(importing = false, message = app.getString(R.string.import_backup_ready)) }
+                }
+                .onFailure { err ->
+                    _form.update {
+                        it.copy(importing = false, message = err.message ?: app.getString(R.string.error_import_failed))
+                    }
+                }
         }
     }
 

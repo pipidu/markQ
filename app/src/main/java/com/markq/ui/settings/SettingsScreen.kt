@@ -23,6 +23,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import com.markq.ui.CompactTopAppBar
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -34,8 +36,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.markq.BuildConfig
-import com.markq.R
+import cn.sysu.kcb.BuildConfig
+import cn.sysu.kcb.R
 import com.markq.core.MarkQLink
 import com.markq.ui.appViewModel
 import com.markq.ui.theme.ThemeColorPicker
@@ -50,6 +52,9 @@ fun SettingsScreen(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importBackup(uri)
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -166,6 +171,26 @@ fun SettingsScreen(
                         stringResource(R.string.exporting_backup)
                     } else {
                         stringResource(R.string.export_backup)
+                    },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.import_backup_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { importBackup.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+                enabled = !form.busy && !form.importing,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    if (form.importing) {
+                        stringResource(R.string.importing_backup)
+                    } else {
+                        stringResource(R.string.import_backup)
                     },
                 )
             }

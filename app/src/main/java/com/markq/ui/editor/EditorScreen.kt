@@ -63,7 +63,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.markq.LocaleHelper
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.core.MarkPlace
 import com.markq.ui.ImageViewer
 import com.markq.ui.MapsAppChooser
