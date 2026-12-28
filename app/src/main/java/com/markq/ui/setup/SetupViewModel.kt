@@ -82,38 +82,40 @@ class SetupViewModel(
 
     fun connect() {
         val s = _state.value
-        if (s.nickname.isBlank()) {
-            _state.update {
-                it.copy(
-                    error = app.getString(R.string.error_nickname_required),
-                    nicknameError = true,
-                )
-            }
-            return
-        }
         if (s.shareCode.isNotBlank() && s.url.isBlank()) {
             applyShareCode()
         }
-        if (_state.value.nickname.isBlank()) {
+        viewModelScope.launch {
+            val stored = repo.currentSettings().nickname
+            val nick = com.markq.core.ShareCodeNickname.keepExisting(stored, _state.value.nickname)
+            if (nick.isBlank()) {
+                _state.update {
+                    it.copy(
+                        error = app.getString(R.string.error_nickname_required),
+                        nicknameError = true,
+                    )
+                }
+                return@launch
+            }
+            val url = _state.value.url.trim().ifBlank { NutstoreDav.DEFAULT_SERVER }
+            if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                _state.update { it.copy(error = app.getString(R.string.error_url_scheme), nickname = nick) }
+                return@launch
+            }
+            val remoteDir = _state.value.remoteDir.trim()
             _state.update {
                 it.copy(
-                    error = app.getString(R.string.error_nickname_required),
-                    nicknameError = true,
+                    busy = true,
+                    error = null,
+                    nicknameError = false,
+                    nickname = nick,
+                    url = url,
+                    remoteDir = remoteDir,
                 )
             }
-            return
-        }
-        val url = _state.value.url.trim().ifBlank { NutstoreDav.DEFAULT_SERVER }
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            _state.update { it.copy(error = app.getString(R.string.error_url_scheme)) }
-            return
-        }
-        val remoteDir = _state.value.remoteDir.trim()
-        viewModelScope.launch {
-            _state.update { it.copy(busy = true, error = null, nicknameError = false, url = url, remoteDir = remoteDir) }
             val latest = _state.value
             runCatching {
-                repo.saveServer(latest.nickname, latest.url, latest.username, latest.password, latest.remoteDir)
+                repo.saveServer(nick, latest.url, latest.username, latest.password, latest.remoteDir)
             }.onFailure { err ->
                 _state.update {
                     it.copy(

@@ -36,6 +36,7 @@ data class SettingsForm(
     val downloadBytesPerSec: Long = 0L,
     val downloadIndeterminate: Boolean = false,
     val nicknameError: Boolean = false,
+    val shareCodeDraft: String = "",
     val exporting: Boolean = false,
     val importing: Boolean = false,
     val privateUrl: String = "",
@@ -112,6 +113,35 @@ class SettingsViewModel(
     }
 
     fun setNickname(value: String) = _form.update { it.copy(nickname = value, nicknameError = false) }
+    fun setShareCodeDraft(value: String) = _form.update { it.copy(shareCodeDraft = value, message = null) }
+
+    fun applyShareCode() {
+        val raw = _form.value.shareCodeDraft
+        if (raw.isBlank()) return
+        runCatching { ShareCode.decode(raw) }
+            .onSuccess { payload ->
+                _form.update {
+                    val stored = settings.value.nickname
+                    it.copy(
+                        nickname = com.markq.core.ShareCodeNickname.keepExisting(stored, it.nickname),
+                        url = payload.url,
+                        remoteDir = payload.remoteDir.ifBlank { it.remoteDir },
+                        username = payload.username,
+                        password = payload.password,
+                        shareCode = ShareCode.encode(
+                            payload.url,
+                            payload.username,
+                            payload.password,
+                            payload.remoteDir.ifBlank { it.remoteDir },
+                        ),
+                        message = app.getString(R.string.share_code_applied),
+                    )
+                }
+            }
+            .onFailure {
+                _form.update { it.copy(message = app.getString(R.string.error_invalid_share_code)) }
+            }
+    }
     fun setUrl(value: String) = _form.update {
         it.copy(url = value, shareCode = ShareCode.encode(value, it.username, it.password, it.remoteDir))
     }
@@ -219,7 +249,13 @@ class SettingsViewModel(
 
     fun save() {
         val f = _form.value
-        if (f.nickname.isBlank()) {
+        val stored = settings.value.nickname
+        val nick = if (f.shareCodeDraft.isNotBlank()) {
+            com.markq.core.ShareCodeNickname.keepExisting(stored, f.nickname)
+        } else {
+            f.nickname
+        }
+        if (nick.isBlank()) {
             _form.update {
                 it.copy(
                     message = app.getString(R.string.error_nickname_required),
@@ -231,9 +267,9 @@ class SettingsViewModel(
         val url = f.url.trim().ifBlank { NutstoreDav.DEFAULT_SERVER }
         val dir = f.remoteDir.trim()
         viewModelScope.launch {
-            _form.update { it.copy(busy = true, message = null, nicknameError = false) }
+            _form.update { it.copy(busy = true, message = null, nicknameError = false, nickname = nick) }
             runCatching {
-                repo.saveServer(f.nickname, url, f.username, f.password, dir)
+                repo.saveServer(nick, url, f.username, f.password, dir)
             }.onSuccess {
                 _form.update {
                     it.copy(

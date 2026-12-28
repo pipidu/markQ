@@ -23,7 +23,12 @@ class WebDavSyncService(
         val body = share.exportAllJson(creds.nickname)
         val snap = settings.snapshot()
         val checkedNickname = creds.nickname.isNotBlank() &&
-            shouldProbeNicknameAvailability(creds.nickname, snap.webdavNickname, snap.webdavLastUploadedNickname)
+            shouldProbeNicknameAvailability(
+                creds.nickname,
+                snap.webdavNickname,
+                snap.webdavLastUploadedNickname,
+                snap.webdavMigrationMode,
+            )
         if (checkedNickname) {
             ensureNicknameAvailable(creds.url, creds.user, creds.password, creds.nickname)
         }
@@ -60,7 +65,12 @@ class WebDavSyncService(
             val creds = requireCreds(needNickname = false)
             val body = share.exportAllJson(creds.nickname)
             val probeNickname = creds.nickname.isNotBlank() &&
-                shouldProbeNicknameAvailability(creds.nickname, snap.webdavNickname, snap.webdavLastUploadedNickname)
+                shouldProbeNicknameAvailability(
+                    creds.nickname,
+                    snap.webdavNickname,
+                    snap.webdavLastUploadedNickname,
+                    snap.webdavMigrationMode,
+                )
             if (probeNickname) {
                 ensureNicknameAvailable(creds.url, creds.user, creds.password, creds.nickname)
             }
@@ -137,6 +147,7 @@ class WebDavSyncService(
         if (nickname.isBlank()) return
         val nick = WebDavClient.sanitizeNickname(nickname)
         val snap = settings.snapshot()
+        if (com.markq.core.ShareCodeNickname.skipOccupancyCheck(snap.webdavMigrationMode)) return
         if (ownsNickname(nick, snap.webdavNickname, snap.webdavLastUploadedNickname)) return
         val filename = WebDavClient.nicknameFilename(nick)
         val files = client.listJsonFiles(url, user, password, missingAsEmpty = true)
@@ -156,6 +167,9 @@ class WebDavSyncService(
         ).toString()
         client.upload(url, creds.user, creds.password, body)
         settings.setWebDavLastUploadedNickname(creds.nickname)
+        if (settings.snapshot().webdavMigrationMode) {
+            settings.setWebDavMigrationMode(false)
+        }
     }
 
     private suspend fun removeStaleNicknameFiles(creds: Creds) {
@@ -201,8 +215,10 @@ class WebDavSyncService(
             nickname: String,
             savedNickname: String,
             lastUploadedNickname: String,
+            migrationMode: Boolean = false,
         ): Boolean {
             if (nickname.isBlank()) return false
+            if (com.markq.core.ShareCodeNickname.skipOccupancyCheck(migrationMode)) return false
             return !ownsNickname(nickname, savedNickname, lastUploadedNickname)
         }
 

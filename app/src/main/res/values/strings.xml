@@ -41,6 +41,8 @@
     <string name="share_code_optional">分享码（选填）</string>
     <string name="share_code_hint">粘贴队友的分享码可自动填入服务器信息。昵称仍需自己填写。</string>
     <string name="apply_share_code">应用分享码</string>
+    <string name="share_code_applied">已填入分享码中的服务器信息，本机昵称保持不变</string>
+    <string name="share_code_keep_nickname">应用分享码只写入网盘地址、目录、账号和密码，不会改掉已有昵称。</string>
     <string name="username">用户名</string>
     <string name="password">密码</string>
     <string name="save_and_connect">保存并连接</string>

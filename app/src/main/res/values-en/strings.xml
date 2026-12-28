@@ -41,6 +41,8 @@
     <string name="share_code_optional">Share code (optional)</string>
     <string name="share_code_hint">Paste a teammate’s code to fill the server fields. You still need your own nickname.</string>
     <string name="apply_share_code">Apply share code</string>
+    <string name="share_code_applied">Filled in the server fields from the share code. The nickname on this device was kept.</string>
+    <string name="share_code_keep_nickname">Applying a share code writes the server URL, folder, username, and password. An existing nickname is kept.</string>
     <string name="username">Username</string>
     <string name="password">Password</string>
     <string name="save_and_connect">Save and connect</string>

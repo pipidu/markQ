@@ -650,7 +650,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         webdavBusy.value = true
         val ok = runCatching {
             val (url, user, password) = WebDavShareCode.decode(code)
-            persistWebDav(url, user, password, nickname, autoSync = true)
+            val snap = container.settings.snapshot()
+            val markqNickname = runCatching {
+                com.markq.MarkQRuntime.container.repository.currentSettings().nickname
+            }.getOrDefault("")
+            val kept = com.markq.core.ShareCodeNickname.keepExisting(
+                com.markq.core.ShareCodeNickname.firstExisting(snap.webdavNickname, markqNickname),
+                nickname,
+            )
+            if (kept.isBlank()) {
+                throw ImportFailedException("请填写昵称")
+            }
+            container.settings.setWebDavMigrationMode(true)
+            persistWebDav(url, user, password, kept, autoSync = true, skipNicknameCheck = true)
             container.webdav.syncFriends()
         }
             .onSuccess { message.value = it }
@@ -763,6 +775,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         password: String,
         nickname: String,
         autoSync: Boolean,
+        skipNicknameCheck: Boolean = false,
     ) {
         webdavNicknameError.value = null
         val raw = url.trim().ifBlank { WebDavClient.DEFAULT_NUTSTORE_FILE_URL }
@@ -771,7 +784,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (value.isBlank()) "" else WebDavClient.sanitizeNickname(value)
         }
         val snapBefore = container.settings.snapshot()
-        if (nick.isNotBlank() &&
+        if (!skipNicknameCheck &&
+            nick.isNotBlank() &&
             !WebDavSyncService.ownsNickname(nick, snapBefore.webdavNickname, snapBefore.webdavLastUploadedNickname)
         ) {
             val pass = password.trim().ifBlank { container.webdavSecrets.password() }
