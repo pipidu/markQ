@@ -5,7 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.core.MarkPlace
 
 enum class MapApp(

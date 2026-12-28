@@ -8,6 +8,8 @@
 -keep class com.markq.** { *; }
 -keepclassmembers class com.markq.** { *; }
 -keep class com.markq.data.remote.IncrementalSyncWorker { *; }
+-keep class cn.sysu.kcb.** { *; }
+-keepclassmembers class cn.sysu.kcb.** { *; }
 
 # kotlinx.serialization
 -dontnote kotlinx.serialization.**
@@ -64,3 +66,7 @@
 -keep class kotlin.coroutines.** { *; }
 -keep class kotlinx.coroutines.** { *; }
 -dontwarn kotlinx.coroutines.**
+
+# security-crypto / Tink reference Error Prone annotations that are not packaged.
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn com.google.crypto.tink.**

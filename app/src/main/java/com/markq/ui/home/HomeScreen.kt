@@ -85,7 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.markq.LocaleHelper
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.core.MarkColor
 import com.markq.core.MarkLastModified
 import com.markq.core.MarkListFilter
@@ -112,9 +112,10 @@ import kotlinx.coroutines.yield
 @Composable
 fun HomeScreen(
     onAdd: () -> Unit,
-    onTemplates: () -> Unit,
+    onTemplates: (scope: String) -> Unit,
     onOpen: (String) -> Unit,
     onSettings: () -> Unit,
+    onAddIndependent: () -> Unit = onAdd,
     vm: HomeViewModel = appViewModel(),
 ) {
     val entries by vm.entries.collectAsStateWithLifecycle()
@@ -122,6 +123,7 @@ fun HomeScreen(
     val hasCompleted by vm.hasCompleted.collectAsStateWithLifecycle()
     val availableTags by vm.availableTags.collectAsStateWithLifecycle()
     val listFilter by vm.listFilter.collectAsStateWithLifecycle()
+    val scopeFilter by vm.scopeFilter.collectAsStateWithLifecycle()
     val searchQuery by vm.searchQuery.collectAsStateWithLifecycle()
     val searchOpen by vm.searchOpen.collectAsStateWithLifecycle()
     val pulling by vm.pulling.collectAsStateWithLifecycle()
@@ -187,6 +189,12 @@ fun HomeScreen(
                 title = stringResource(R.string.app_name),
                 subtitle = statusLine,
                 onSubtitleClick = statusClick,
+                titleContent = {
+                    ScopeSwitchRow(
+                        selected = scopeFilter,
+                        onSelect = vm::setScopeFilter,
+                    )
+                },
                 actions = {
                     IconButton(onClick = vm::refresh, enabled = !sync.running) {
                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.sync))
@@ -212,7 +220,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SmallFloatingActionButton(
-                    onClick = onTemplates,
+                    onClick = { onTemplates(scopeFilter) },
                     containerColor = ui.fab,
                     contentColor = ui.onFab,
                     elevation = FloatingActionButtonDefaults.elevation(
@@ -226,7 +234,9 @@ fun HomeScreen(
                     )
                 }
                 FloatingActionButton(
-                    onClick = onAdd,
+                    onClick = {
+                        if (scopeFilter == com.markq.core.MarkScope.INDEPENDENT) onAddIndependent() else onAdd()
+                    },
                     containerColor = ui.fab,
                     contentColor = ui.onFab,
                     elevation = FloatingActionButtonDefaults.elevation(
@@ -479,7 +489,7 @@ private fun MarkCard(
     val completed = row.entry.completed
     val ui = LocalMarkQUiColors.current
     val accent = MarkColor.parseArgb(row.entry.color)?.let { Color(it.toInt()) }
-    val surface = Color.White
+    val surface = MaterialTheme.colorScheme.surface
     val container = if (accent != null) {
         accent.copy(alpha = if (completed) 0.12f else 0.22f).compositeOver(surface)
     } else {
@@ -541,6 +551,22 @@ private fun MarkCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    if (com.markq.core.MarkScope.isIndependent(row.entry.scope)) {
+                        stringResource(R.string.scope_independent)
+                    } else {
+                        stringResource(R.string.scope_shared)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                row.entry.targetAt?.let { target ->
+                    Text(
+                        stringResource(R.string.target_time_value, formatWhen(target)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
                     stringResource(
                         R.string.last_modified,
@@ -608,7 +634,7 @@ private fun MarkCard(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0x140B6E4F))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
@@ -690,6 +716,48 @@ fun formatLastSync(epochMs: Long): String {
     } else {
         lastSyncDayFmt.format(then)
     }
+}
+
+@Composable
+private fun ScopeSwitchRow(
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    val ui = LocalMarkQUiColors.current
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ScopeSwitchLabel(
+            text = stringResource(R.string.scope_shared_short),
+            selected = selected == com.markq.core.MarkScope.SHARED,
+            selectedColor = ui.onBar,
+            onClick = { onSelect(com.markq.core.MarkScope.SHARED) },
+        )
+        ScopeSwitchLabel(
+            text = stringResource(R.string.scope_independent_short),
+            selected = selected == com.markq.core.MarkScope.INDEPENDENT,
+            selectedColor = ui.onBar,
+            onClick = { onSelect(com.markq.core.MarkScope.INDEPENDENT) },
+        )
+    }
+}
+
+@Composable
+private fun ScopeSwitchLabel(
+    text: String,
+    selected: Boolean,
+    selectedColor: Color,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = text,
+        color = selectedColor.copy(alpha = if (selected) 1f else 0.62f),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+        maxLines = 1,
+        modifier = Modifier.clickable(onClick = onClick),
+    )
 }
 
 @Composable

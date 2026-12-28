@@ -40,7 +40,13 @@ class AppContainer(app: Application) {
         .build()
 
     val db: MarkDatabase = Room.databaseBuilder(app, MarkDatabase::class.java, "markq.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        .addMigrations(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            com.markq.data.local.MIGRATION_5_6,
+        )
         .fallbackToDestructiveMigration()
         .build()
 
@@ -55,18 +61,23 @@ class AppContainer(app: Application) {
     val updateManager = UpdateManager(updateChecker, app)
 }
 
-class MarkQApplication : Application(), ImageLoaderFactory {
+/**
+ * MarkQ runtime hosted inside the merged application.
+ * Settings live in DataStore `markq_settings`; the timetable keeps `kcb_settings`.
+ */
+object MarkQRuntime : ImageLoaderFactory {
+    lateinit var app: Application
+        private set
     lateinit var container: AppContainer
         private set
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(LocaleHelper.wrap(base))
-    }
+    val isReady: Boolean get() = ::container.isInitialized
 
-    override fun onCreate() {
-        super.onCreate()
-        container = AppContainer(this)
+    fun init(application: Application) {
+        if (isReady) return
+        app = application
+        container = AppContainer(application)
         container.updateManager.startOnLaunch()
         appScope.launch {
             container.repository.pruneCache(
@@ -76,28 +87,30 @@ class MarkQApplication : Application(), ImageLoaderFactory {
         appScope.launch {
             container.settings.settings.collect { cfg ->
                 com.markq.data.remote.BackgroundSyncScheduler.apply(
-                    this@MarkQApplication,
-                    cfg.backgroundSync && cfg.isConfigured,
+                    application,
+                    cfg.backgroundSync && cfg.hasNickname && (cfg.hasServer || cfg.hasPrivateBackup),
                 )
             }
         }
     }
 
     override fun newImageLoader(): ImageLoader {
-        val app = this
-        return ImageLoader.Builder(app)
+        val application = app
+        return ImageLoader.Builder(application)
             .okHttpClient(container.http)
             .memoryCache {
-                MemoryCache.Builder(app)
+                MemoryCache.Builder(application)
                     .maxSizeBytes(24 * 1024 * 1024)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
-                    .directory(app.cacheDir.resolve("image_cache"))
+                    .directory(application.cacheDir.resolve("image_cache"))
                     .maxSizeBytes(com.markq.data.local.CacheJanitor.MAX_IMAGE_CACHE_BYTES)
                     .build()
             }
             .build()
     }
 }
+
+fun Context.markQContainer(): AppContainer = MarkQRuntime.container

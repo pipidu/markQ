@@ -32,6 +32,11 @@ data class EntryEntity(
     val placeName: String? = null,
     val dirty: Boolean,
     val remoteEtag: String?,
+    val targetAt: Long? = null,
+    val showOccurredOnTimetable: Boolean = false,
+    val showTargetOnTimetable: Boolean = false,
+    val scope: String = com.markq.core.MarkScope.SHARED,
+    val syncedScope: String? = null,
 )
 
 @Entity(
@@ -56,6 +61,11 @@ data class SyncCursorEntity(
     @PrimaryKey val path: String,
     val etag: String?,
     val lastModified: String?,
+)
+
+data class TagScopeRow(
+    val tags: String,
+    val scope: String,
 )
 
 data class EntryWithAttachments(
@@ -83,6 +93,10 @@ data class EntryWithAttachments(
         latitude = entry.latitude,
         longitude = entry.longitude,
         placeName = entry.placeName,
+        targetAt = entry.targetAt?.let(Instant::ofEpochMilli),
+        showOccurredOnTimetable = entry.showOccurredOnTimetable,
+        showTargetOnTimetable = entry.showTargetOnTimetable,
+        scope = com.markq.core.MarkScope.normalize(entry.scope),
         attachments = attachments.map {
             MarkAttachment(
                 id = it.id,
@@ -149,7 +163,11 @@ fun com.markq.core.MarkTemplate.toEntity(dirty: Boolean, remoteEtag: String?): T
     remoteEtag = remoteEtag,
 )
 
-fun MarkEntry.toEntity(dirty: Boolean, remoteEtag: String?): EntryEntity = EntryEntity(
+fun MarkEntry.toEntity(
+    dirty: Boolean,
+    remoteEtag: String?,
+    syncedScope: String? = null,
+): EntryEntity = EntryEntity(
     id = id,
     occurredAt = occurredAt.toEpochMilli(),
     createdAt = createdAt.toEpochMilli(),
@@ -171,4 +189,9 @@ fun MarkEntry.toEntity(dirty: Boolean, remoteEtag: String?): EntryEntity = Entry
     placeName = placeName,
     dirty = dirty,
     remoteEtag = remoteEtag,
+    targetAt = targetAt?.toEpochMilli(),
+    showOccurredOnTimetable = showOccurredOnTimetable,
+    showTargetOnTimetable = showTargetOnTimetable,
+    scope = com.markq.core.MarkScope.normalize(scope),
+    syncedScope = syncedScope,
 )

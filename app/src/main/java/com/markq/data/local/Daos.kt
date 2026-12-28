@@ -28,6 +28,15 @@ interface EntryDao {
     @Query("SELECT tags FROM entries WHERE deleted = 0 AND completed = 0")
     fun observeIncompleteTags(): Flow<List<String>>
 
+    @Query("SELECT tags, scope FROM entries WHERE deleted = 0 AND completed = 0")
+    fun observeIncompleteTagScopes(): Flow<List<TagScopeRow>>
+
+    @Query("SELECT scope FROM entries WHERE deleted = 0")
+    fun observeActiveScopes(): Flow<List<String>>
+
+    @Query("SELECT scope FROM entries WHERE deleted = 0 AND completed = 1")
+    fun observeCompletedScopes(): Flow<List<String>>
+
     @Query("SELECT EXISTS(SELECT 1 FROM entries WHERE deleted = 0)")
     fun observeHasAnyMarks(): Flow<Boolean>
 
@@ -45,6 +54,17 @@ interface EntryDao {
     @Transaction
     @Query("SELECT * FROM entries WHERE dirty = 1")
     suspend fun getDirty(): List<EntryWithAttachments>
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM entries
+        WHERE deleted = 0
+          AND (showOccurredOnTimetable = 1 OR (showTargetOnTimetable = 1 AND targetAt IS NOT NULL))
+        ORDER BY occurredAt DESC
+        """,
+    )
+    fun observeTimetableMarks(): Flow<List<EntryWithAttachments>>
 
     @Query("SELECT COUNT(*) FROM entries WHERE dirty = 1")
     fun observeDirtyCount(): Flow<Int>
@@ -72,6 +92,9 @@ interface EntryDao {
         """,
     )
     suspend fun markPushed(id: String, etag: String?, contentUpdatedAt: Long, statusUpdatedAt: Long)
+
+    @Query("UPDATE entries SET syncedScope = :scope WHERE id = :id")
+    suspend fun markSyncedScope(id: String, scope: String)
 
     @Query("DELETE FROM entries WHERE id = :id")
     suspend fun hardDelete(id: String)

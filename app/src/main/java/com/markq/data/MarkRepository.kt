@@ -2,7 +2,7 @@ package com.markq.data
 
 import android.content.Context
 import android.net.Uri
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.core.MarkAttachment
 import com.markq.core.MarkEntry
 import com.markq.core.MarkTemplate
@@ -40,8 +40,12 @@ class MarkRepository(
     val settingsFlow: Flow<AppSettings> = settings.settings
     val syncState: StateFlow<SyncUiState> = sync.state
     val entries: Flow<List<EntryWithAttachments>> = db.entries().observeActive()
+    val timetableMarks: Flow<List<EntryWithAttachments>> = db.entries().observeTimetableMarks()
     val templates: Flow<List<TemplateEntity>> = db.templates().observeActive()
     val incompleteTags: Flow<List<String>> = db.entries().observeIncompleteTags()
+    val incompleteTagScopes: Flow<List<com.markq.data.local.TagScopeRow>> = db.entries().observeIncompleteTagScopes()
+    val activeScopes: Flow<List<String>> = db.entries().observeActiveScopes()
+    val completedScopes: Flow<List<String>> = db.entries().observeCompletedScopes()
     val hasAnyMarks: Flow<Boolean> = db.entries().observeHasAnyMarks()
     val hasCompleted: Flow<Boolean> = db.entries().observeHasCompleted()
 
@@ -91,6 +95,11 @@ class MarkRepository(
         settings.saveNickname(nickname)
     }
 
+    suspend fun savePrivateBackup(url: String, dir: String, username: String, password: String) {
+        settings.savePrivateBackup(url, dir, username, password)
+        sync.sync()
+    }
+
     suspend fun saveTheme(
         barColor: String? = null,
         backgroundColor: String? = null,
@@ -117,6 +126,8 @@ class MarkRepository(
 
     suspend fun exportBackup(): File = BackupExport.write(appContext, db, files)
 
+    suspend fun importBackup(uri: android.net.Uri): Int = BackupImport.read(appContext, uri, db, files)
+
     suspend fun sync() = sync.sync()
 
     suspend fun create(
@@ -128,6 +139,10 @@ class MarkRepository(
         latitude: Double? = null,
         longitude: Double? = null,
         placeName: String? = null,
+        targetAt: Instant? = null,
+        showOccurredOnTimetable: Boolean = false,
+        showTargetOnTimetable: Boolean = false,
+        scope: String = com.markq.core.MarkScope.SHARED,
     ): String {
         val cfg = settings.current()
         requireNickname(cfg.nickname)
@@ -152,6 +167,10 @@ class MarkRepository(
             attachments = stored.map {
                 MarkAttachment(it.id, it.name, it.mime, it.kind, it.size, it.sha256)
             },
+            targetAt = targetAt,
+            showOccurredOnTimetable = showOccurredOnTimetable,
+            showTargetOnTimetable = showTargetOnTimetable && targetAt != null,
+            scope = com.markq.core.MarkScope.normalize(scope),
         )
         db.entries().upsert(entry.toEntity(dirty = true, remoteEtag = null))
         stored.forEach { db.attachments().upsert(it) }
@@ -171,6 +190,10 @@ class MarkRepository(
         latitude: Double? = null,
         longitude: Double? = null,
         placeName: String? = null,
+        targetAt: Instant? = null,
+        showOccurredOnTimetable: Boolean = false,
+        showTargetOnTimetable: Boolean = false,
+        scope: String = com.markq.core.MarkScope.SHARED,
     ) {
         val row = db.entries().get(id) ?: return
         val cfg = settings.current()
@@ -180,6 +203,7 @@ class MarkRepository(
         val added = storeNewAttachments(id, newAttachments)
         val all = kept + added
         val hasPlace = com.markq.core.MarkPlace.hasFix(latitude, longitude)
+        val nextScope = com.markq.core.MarkScope.normalize(scope)
         val model = row.toModel().copy(
             text = text,
             occurredAt = occurredAt,
@@ -193,8 +217,13 @@ class MarkRepository(
             attachments = all.map {
                 MarkAttachment(it.id, it.name, it.mime, it.kind, it.size, it.sha256)
             },
+            targetAt = targetAt,
+            showOccurredOnTimetable = showOccurredOnTimetable,
+            showTargetOnTimetable = showTargetOnTimetable && targetAt != null,
+            scope = nextScope,
         )
-        db.entries().upsert(model.toEntity(dirty = true, remoteEtag = row.entry.remoteEtag))
+        val etag = if (nextScope == com.markq.core.MarkScope.normalize(row.entry.scope)) row.entry.remoteEtag else null
+        db.entries().upsert(model.toEntity(dirty = true, remoteEtag = etag, syncedScope = row.entry.syncedScope))
         if (all.isEmpty()) {
             db.attachments().deleteForEntry(id)
         } else {
@@ -227,7 +256,7 @@ class MarkRepository(
                 updatedBy = cfg.nickname,
             )
         }
-        db.entries().upsert(model.toEntity(dirty = true, remoteEtag = row.entry.remoteEtag))
+        db.entries().upsert(model.toEntity(dirty = true, remoteEtag = row.entry.remoteEtag, syncedScope = row.entry.syncedScope))
         sync.sync()
     }
 
@@ -243,7 +272,7 @@ class MarkRepository(
             statusUpdatedAt = now,
             updatedBy = cfg.nickname,
         )
-        db.entries().upsert(model.toEntity(dirty = true, remoteEtag = row.entry.remoteEtag))
+        db.entries().upsert(model.toEntity(dirty = true, remoteEtag = row.entry.remoteEtag, syncedScope = row.entry.syncedScope))
         unlinkLocalAttachments(row)
         persistThenSync(id, hintIfPending = false)
     }

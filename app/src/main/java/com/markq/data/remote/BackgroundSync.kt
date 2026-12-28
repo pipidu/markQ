@@ -9,7 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.markq.MarkQApplication
+import com.markq.MarkQRuntime
 import java.util.concurrent.TimeUnit
 
 @Keep
@@ -18,10 +18,12 @@ class IncrementalSyncWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val app = applicationContext as? MarkQApplication ?: return Result.success()
-        val cfg = app.container.settings.current()
-        if (!cfg.backgroundSync || !cfg.isConfigured) return Result.success()
-        app.container.sync.sync()
+        if (!MarkQRuntime.isReady) return Result.success()
+        val cfg = MarkQRuntime.container.settings.current()
+        if (!cfg.backgroundSync || !cfg.hasNickname || (!cfg.hasServer && !cfg.hasPrivateBackup)) {
+            return Result.success()
+        }
+        MarkQRuntime.container.sync.sync()
         return Result.success()
     }
 }

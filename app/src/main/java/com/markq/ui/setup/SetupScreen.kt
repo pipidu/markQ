@@ -26,7 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.ui.appViewModel
 
 @Composable
@@ -126,6 +126,14 @@ fun SetupScreen(vm: SetupViewModel = appViewModel()) {
             } else {
                 Text(stringResource(R.string.save_and_connect))
             }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = vm::saveNicknameOnly,
+            enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.setup_independent_only))
         }
     }
 }

@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
-import com.markq.R
+import cn.sysu.kcb.R
 import com.markq.core.FileSha256
 import java.io.File
 import java.util.jar.JarFile

@@ -43,9 +43,18 @@ val MIGRATION_4_5 = Migration(4, 5) { db: SupportSQLiteDatabase ->
     db.execSQL("ALTER TABLE entries ADD COLUMN placeName TEXT")
 }
 
+val MIGRATION_5_6 = Migration(5, 6) { db: SupportSQLiteDatabase ->
+    db.execSQL("ALTER TABLE entries ADD COLUMN targetAt INTEGER")
+    db.execSQL("ALTER TABLE entries ADD COLUMN showOccurredOnTimetable INTEGER NOT NULL DEFAULT 0")
+    db.execSQL("ALTER TABLE entries ADD COLUMN showTargetOnTimetable INTEGER NOT NULL DEFAULT 0")
+    db.execSQL("ALTER TABLE entries ADD COLUMN scope TEXT NOT NULL DEFAULT 'shared'")
+    db.execSQL("ALTER TABLE entries ADD COLUMN syncedScope TEXT")
+    db.execSQL("UPDATE entries SET syncedScope = 'shared' WHERE remoteEtag IS NOT NULL")
+}
+
 @Database(
     entities = [EntryEntity::class, AttachmentEntity::class, SyncCursorEntity::class, TemplateEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class MarkDatabase : RoomDatabase() {

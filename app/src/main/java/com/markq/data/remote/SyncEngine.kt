@@ -5,6 +5,7 @@ import com.markq.core.EntryMerge
 import com.markq.core.FileSha256
 import com.markq.core.MarkAttachment
 import com.markq.core.MarkEntry
+import com.markq.core.MarkScope
 import com.markq.core.MarkTemplate
 import com.markq.core.SyncConflict
 import com.markq.core.SyncErrors
@@ -62,24 +63,35 @@ class SyncEngine(
 
     suspend fun sync(): Result<Unit> = mutex.withLock {
         val cfg = settings.current()
-        if (!cfg.isConfigured) {
+        if (!cfg.hasNickname || (!cfg.hasServer && !cfg.hasPrivateBackup)) {
             refreshPending()
             return Result.success(Unit)
         }
-        val config = cfg.toWebDavConfig()
         _state.value = _state.value.copy(running = true, error = null, lastSuccessEpochMs = cfg.lastSyncEpochMs)
         dav.loadUnquotedIfMatchHosts(settings.unquotedIfMatchHosts())
         try {
             withContext(Dispatchers.IO) {
-                if (SyncPush.shouldEnsureLayout(settings.layoutReadyFor(), config.baseUrl)) {
-                    dav.ensureLayout(config)
-                    settings.setLayoutReadyFor(config.baseUrl)
+                if (cfg.hasServer) {
+                    val config = cfg.toWebDavConfig()
+                    if (SyncPush.shouldEnsureLayout(settings.layoutReadyFor(), config.baseUrl)) {
+                        dav.ensureLayout(config)
+                        settings.setLayoutReadyFor(config.baseUrl)
+                    }
+                    relocateMovedEntries(cfg)
+                    pull(config, MarkScope.SHARED)
+                    pullTemplates(config)
+                    push(config, MarkScope.SHARED)
+                    pushTemplates(config)
+                    gcTombstones(config, MarkScope.SHARED)
                 }
-                pull(config)
-                pullTemplates(config)
-                push(config)
-                pushTemplates(config)
-                gcTombstones(config)
+                val privateConfig = cfg.toPrivateWebDavConfig()
+                if (privateConfig != null) {
+                    dav.ensureLayout(privateConfig)
+                    if (!cfg.hasServer) relocateMovedEntries(cfg)
+                    pull(privateConfig, MarkScope.INDEPENDENT)
+                    push(privateConfig, MarkScope.INDEPENDENT)
+                    gcTombstones(privateConfig, MarkScope.INDEPENDENT)
+                }
             }
             val now = System.currentTimeMillis()
             settings.setLastSync(now)
@@ -110,8 +122,12 @@ class SyncEngine(
     private suspend fun cursorIndex(): Map<String, SyncCursorEntity> =
         cursors.listAll().associateBy { it.path }
 
-    private suspend fun pull(config: WebDavConfig) {
-        val listing = dav.propfind(config, dav.entriesUrl(config), depth = 1)
+    private suspend fun pull(config: WebDavConfig, scope: String) {
+        val listing = try {
+            dav.propfind(config, dav.entriesUrl(config), depth = 1)
+        } catch (e: WebDavException) {
+            if (e.code == 404) return else throw e
+        }
         val cursorsByPath = cursorIndex()
         for (resource in listing) {
             if (resource.isCollection) continue
@@ -123,8 +139,13 @@ class SyncEngine(
                 continue
             }
             val got = dav.get(config, resource.url)
-            val remote = json.decodeFromString(RemoteEntry.serializer(), got.bytes.toString(Charsets.UTF_8)).toModel()
-            mergeRemoteEntry(remote, got.etag ?: resource.etag)
+            val decoded = json.decodeFromString(RemoteEntry.serializer(), got.bytes.toString(Charsets.UTF_8)).toModel()
+            val remoteScope = MarkScope.normalize(decoded.scope)
+            if (scope == MarkScope.SHARED && remoteScope == MarkScope.INDEPENDENT) {
+                continue
+            }
+            val remote = decoded.copy(scope = scope)
+            mergeRemoteEntry(remote, got.etag ?: resource.etag, scope)
             cursors.upsert(SyncCursorEntity(path, got.etag ?: resource.etag, got.lastModified ?: resource.lastModified))
             if (!remote.deleted) {
                 pullAttachments(config, remote)
@@ -185,16 +206,25 @@ class SyncEngine(
         }
     }
 
-    private suspend fun mergeRemoteEntry(remote: MarkEntry, etag: String?) {
+    private suspend fun mergeRemoteEntry(remote: MarkEntry, etag: String?, scope: String) {
         val localRow = entries.get(remote.id)
+        if (localRow != null && MarkScope.normalize(localRow.entry.scope) != scope && !localRow.entry.deleted) {
+            return
+        }
         val merged = if (localRow == null) {
-            remote
+            remote.copy(scope = scope)
         } else {
-            EntryMerge.merge(localRow.toModel(), remote)
+            EntryMerge.merge(localRow.toModel(), remote).copy(scope = scope)
         }
         val localDirty = localRow?.entry?.dirty == true
         val stillDirty = localDirty && merged != remote
-        entries.upsert(merged.toEntity(dirty = stillDirty, remoteEtag = etag))
+        entries.upsert(
+            merged.toEntity(
+                dirty = stillDirty,
+                remoteEtag = etag,
+                syncedScope = scope,
+            ),
+        )
         val keep = merged.attachments.map { it.id }
         if (keep.isEmpty()) {
             attachments.deleteForEntry(merged.id)
@@ -233,11 +263,12 @@ class SyncEngine(
         val isTemplate: Boolean,
     )
 
-    private suspend fun push(config: WebDavConfig) {
+    private suspend fun push(config: WebDavConfig, scope: String) {
         val pending = mutableListOf<PendingPushAck>()
         for (row in entries.getDirty()) {
+            if (MarkScope.normalize(row.entry.scope) != scope) continue
             try {
-                val model = row.toModel()
+                val model = row.toModel().copy(scope = scope)
                 var merged = model
                 val url = dav.entryUrl(config, model.id)
                 val body = json.encodeToString(RemoteEntry.serializer(), RemoteEntry.from(model))
@@ -246,8 +277,8 @@ class SyncEngine(
                     val got = dav.get(config, url)
                     val remote = json.decodeFromString(RemoteEntry.serializer(), got.bytes.toString(Charsets.UTF_8)).toModel()
                     val localNow = entries.get(model.id)?.toModel() ?: model
-                    merged = EntryMerge.merge(localNow, remote)
-                    entries.upsert(merged.toEntity(dirty = true, remoteEtag = got.etag))
+                    merged = EntryMerge.merge(localNow, remote).copy(scope = scope)
+                    entries.upsert(merged.toEntity(dirty = true, remoteEtag = got.etag, syncedScope = row.entry.syncedScope))
                     json.encodeToString(RemoteEntry.serializer(), RemoteEntry.from(merged)).toByteArray(Charsets.UTF_8) to got.etag
                 }
                 var cursorEtag = etag
@@ -287,8 +318,8 @@ class SyncEngine(
                                 val got = dav.get(config, url)
                                 val remote = json.decodeFromString(RemoteEntry.serializer(), got.bytes.toString(Charsets.UTF_8)).toModel()
                                 val localNow = entries.get(model.id)?.toModel() ?: latest
-                                merged = EntryMerge.merge(localNow, remote)
-                                entries.upsert(merged.toEntity(dirty = true, remoteEtag = got.etag))
+                                merged = EntryMerge.merge(localNow, remote).copy(scope = scope)
+                                entries.upsert(merged.toEntity(dirty = true, remoteEtag = got.etag, syncedScope = row.entry.syncedScope))
                                 json.encodeToString(RemoteEntry.serializer(), RemoteEntry.from(merged))
                                     .toByteArray(Charsets.UTF_8) to got.etag
                             }
@@ -462,7 +493,7 @@ class SyncEngine(
                     model.copy(
                         attachments = updatedExisting + forked,
                         contentUpdatedAt = stamp,
-                    ).toEntity(dirty = true, remoteEtag = row.entry.remoteEtag),
+                    ).toEntity(dirty = true, remoteEtag = row.entry.remoteEtag, syncedScope = row.entry.syncedScope),
                 )
                 val forkUrl = dav.attachmentUrl(config, entryId, outcome.forkId)
                 try {
@@ -514,8 +545,10 @@ class SyncEngine(
 
     suspend fun deleteRemoteFiles(entryId: String) {
         val cfg = settings.current()
-        if (!cfg.isConfigured) return
-        val config = cfg.toWebDavConfig()
+        val row = entries.get(entryId)
+        val independent = MarkScope.isIndependent(row?.entry?.scope)
+        val config = if (independent) cfg.toPrivateWebDavConfig() else cfg.toWebDavConfig().takeIf { cfg.hasServer }
+        if (config == null) return
         withContext(Dispatchers.IO) {
             runCatching { dav.deleteCollection(config, dav.filesEntryUrl(config, entryId)) }
         }
@@ -528,10 +561,11 @@ class SyncEngine(
     private suspend fun pendingCount(): Int =
         entries.getDirty().size + templates.getDirty().size
 
-    private suspend fun gcTombstones(config: WebDavConfig) {
+    private suspend fun gcTombstones(config: WebDavConfig, scope: String) {
         val now = System.currentTimeMillis()
         for (row in entries.getDeleted()) {
             if (row.entry.dirty) continue
+            if (MarkScope.normalize(row.entry.scope) != scope) continue
             if (!TombstoneGc.isExpired(row.entry.deleted, row.entry.deletedAt, now)) continue
             val jsonUrl = dav.entryUrl(config, row.entry.id)
             if (!tryDelete(config, jsonUrl)) continue
@@ -542,6 +576,7 @@ class SyncEngine(
             attachments.deleteForEntry(row.entry.id)
             entries.hardDelete(row.entry.id)
         }
+        if (scope != MarkScope.SHARED) return
         for (row in templates.getDeleted()) {
             if (row.dirty) continue
             if (!TombstoneGc.isExpired(row.deleted, row.deletedAt, now)) continue
@@ -549,6 +584,39 @@ class SyncEngine(
             if (!tryDelete(config, jsonUrl)) continue
             cursors.delete(WebDavClient.cursorKey(jsonUrl))
             templates.hardDelete(row.id)
+        }
+    }
+
+    private suspend fun relocateMovedEntries(cfg: com.markq.data.local.AppSettings) {
+        val shared = if (cfg.hasServer) cfg.toWebDavConfig() else null
+        val privateCfg = cfg.toPrivateWebDavConfig()
+        val rows = (entries.getDirty() + entries.listActive() + entries.getDeleted()).distinctBy { it.entry.id }
+        for (row in rows) {
+            val current = MarkScope.normalize(row.entry.scope)
+            val previous = row.entry.syncedScope?.let(MarkScope::normalize)
+                ?: if (!row.entry.remoteEtag.isNullOrBlank()) MarkScope.SHARED else continue
+            if (previous == current) continue
+            val oldConfig = if (previous == MarkScope.INDEPENDENT) privateCfg else shared
+            if (oldConfig == null) continue
+            val now = Instant.now()
+            val tombstone = row.toModel().copy(
+                deleted = true,
+                deletedAt = now,
+                deletedBy = cfg.nickname,
+                statusUpdatedAt = now,
+                updatedBy = cfg.nickname,
+                scope = previous,
+            )
+            val url = dav.entryUrl(oldConfig, row.entry.id)
+            val relocated = runCatching {
+                dav.ensureLayout(oldConfig)
+                val body = json.encodeToString(RemoteEntry.serializer(), RemoteEntry.from(tombstone))
+                    .toByteArray(Charsets.UTF_8)
+                dav.put(oldConfig, url, body, "application/json; charset=utf-8", ifMatch = null)
+                dav.deleteCollection(oldConfig, dav.filesEntryUrl(oldConfig, row.entry.id))
+            }.isSuccess
+            if (!relocated) continue
+            entries.upsert(row.entry.copy(remoteEtag = null, dirty = true, syncedScope = null))
         }
     }
 
@@ -647,6 +715,7 @@ class SyncEngine(
                 templates.markPushed(ack.id, pushedEtag, ack.contentUpdatedAt, ack.statusUpdatedAt)
             } else {
                 entries.markPushed(ack.id, pushedEtag, ack.contentUpdatedAt, ack.statusUpdatedAt)
+                entries.get(ack.id)?.entry?.scope?.let { entries.markSyncedScope(ack.id, MarkScope.normalize(it)) }
             }
             cursors.upsert(SyncCursorEntity(WebDavClient.cursorKey(ack.url), pushedEtag, Instant.now().toString()))
         }

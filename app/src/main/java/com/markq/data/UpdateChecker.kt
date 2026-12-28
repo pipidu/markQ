@@ -2,8 +2,8 @@ package com.markq.data
 
 import android.app.Application
 import android.content.Context
-import com.markq.BuildConfig
-import com.markq.R
+import cn.sysu.kcb.BuildConfig
+import cn.sysu.kcb.R
 import com.markq.core.GithubMirror
 import com.markq.core.SemVer
 import com.markq.data.local.SettingsStore

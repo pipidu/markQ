@@ -26,11 +26,20 @@ data class AppSettings(
     val barColor: String = com.markq.core.UiThemeDefaults.BAR,
     val backgroundColor: String = com.markq.core.UiThemeDefaults.BACKGROUND,
     val fabColor: String = com.markq.core.UiThemeDefaults.FAB,
+    val privateUrl: String = "",
+    val privateDir: String = com.markq.core.MarkPrivateDav.DEFAULT_DIR,
+    val privateUsername: String = "",
+    val privatePassword: String = "",
 ) {
     val hasNickname: Boolean get() = nickname.isNotBlank()
     val hasServer: Boolean get() = webdavUrl.isNotBlank()
     val isConfigured: Boolean get() = hasNickname && hasServer
+    val canUseMarks: Boolean get() = hasNickname
     val collectionUrl: String get() = com.markq.core.NutstoreDav.collectionUrl(webdavUrl, remoteDir)
+    val privateCollectionUrl: String
+        get() = com.markq.core.MarkPrivateDav.collectionUrl(webdavUrl, remoteDir, privateUrl, privateDir)
+    val hasPrivateBackup: Boolean
+        get() = privateCollectionUrl.isNotBlank() && (privateUrl.isNotBlank() || hasServer)
 
     fun toWebDavConfig() = com.markq.data.remote.WebDavConfig(
         baseUrl = collectionUrl,
@@ -38,6 +47,20 @@ data class AppSettings(
         password = password,
         davRoot = webdavUrl.ifBlank { collectionUrl },
     )
+
+    fun toPrivateWebDavConfig(): com.markq.data.remote.WebDavConfig? {
+        if (!hasPrivateBackup) return null
+        val url = privateCollectionUrl
+        val root = privateUrl.trim().ifBlank { webdavUrl }.ifBlank { url }
+        val user = if (privateUrl.isNotBlank()) privateUsername else username
+        val pass = if (privateUrl.isNotBlank()) privatePassword else password
+        return com.markq.data.remote.WebDavConfig(
+            baseUrl = url,
+            username = user,
+            password = pass,
+            davRoot = root,
+        )
+    }
 }
 
 class SettingsStore(context: Context) {
@@ -58,6 +81,11 @@ class SettingsStore(context: Context) {
             barColor = prefs[BAR_COLOR] ?: com.markq.core.UiThemeDefaults.BAR,
             backgroundColor = prefs[BG_COLOR] ?: com.markq.core.UiThemeDefaults.BACKGROUND,
             fabColor = prefs[FAB_COLOR] ?: com.markq.core.UiThemeDefaults.FAB,
+            privateUrl = prefs[PRIVATE_URL].orEmpty(),
+            privateDir = prefs[PRIVATE_DIR]?.trim()?.trim('/')?.takeIf { it.isNotEmpty() }
+                ?: com.markq.core.MarkPrivateDav.DEFAULT_DIR,
+            privateUsername = prefs[PRIVATE_USERNAME].orEmpty(),
+            privatePassword = prefs[PRIVATE_PASSWORD].orEmpty(),
         )
     }
 
@@ -78,6 +106,20 @@ class SettingsStore(context: Context) {
             prefs[REMOTE_DIR] = remoteDir.trim().trim('/')
             prefs[USERNAME] = username.trim()
             prefs[PASSWORD] = password
+        }
+    }
+
+    suspend fun savePrivateBackup(
+        url: String,
+        dir: String,
+        username: String,
+        password: String,
+    ) {
+        dataStore.edit { prefs ->
+            prefs[PRIVATE_URL] = url.trim()
+            prefs[PRIVATE_DIR] = dir.trim().trim('/').ifBlank { com.markq.core.MarkPrivateDav.DEFAULT_DIR }
+            prefs[PRIVATE_USERNAME] = username.trim()
+            prefs[PRIVATE_PASSWORD] = password
         }
     }
 
@@ -152,5 +194,9 @@ class SettingsStore(context: Context) {
         val FAB_COLOR = stringPreferencesKey("theme_fab_color")
         val LAYOUT_READY_FOR = stringPreferencesKey("webdav_layout_ready_for")
         val UNQUOTED_IF_MATCH_HOSTS = stringPreferencesKey("webdav_unquoted_if_match_hosts")
+        val PRIVATE_URL = stringPreferencesKey("private_webdav_url")
+        val PRIVATE_DIR = stringPreferencesKey("private_webdav_dir")
+        val PRIVATE_USERNAME = stringPreferencesKey("private_webdav_username")
+        val PRIVATE_PASSWORD = stringPreferencesKey("private_webdav_password")
     }
 }

@@ -5,7 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.markq.core.MarkHomeList
 import com.markq.core.MarkListFilter
 import com.markq.core.MarkListQuery
-import com.markq.core.MarkTags
+import com.markq.core.MarkScope
+import com.markq.core.MarkScopeLists
 import com.markq.data.MarkRepository
 import com.markq.data.local.EntryWithAttachments
 import com.markq.data.remote.SyncUiState
@@ -25,6 +26,8 @@ class HomeViewModel(
 ) : ViewModel() {
     private val _listFilter = MutableStateFlow<MarkListFilter>(MarkListFilter.All)
     val listFilter: StateFlow<MarkListFilter> = _listFilter.asStateFlow()
+    private val _scopeFilter = MutableStateFlow(MarkScope.SHARED)
+    val scopeFilter: StateFlow<String> = _scopeFilter.asStateFlow()
     private val _keptVisible = MutableStateFlow<Set<String>>(emptySet())
     private val _justCompletedNonce = MutableStateFlow(0)
     val justCompletedNonce: StateFlow<Int> = _justCompletedNonce.asStateFlow()
@@ -37,10 +40,11 @@ class HomeViewModel(
     private val _saveHint = MutableStateFlow<String?>(null)
     val saveHint: StateFlow<String?> = _saveHint.asStateFlow()
 
-    val availableTags: StateFlow<List<String>> = repo.incompleteTags.map { stored ->
-        stored.flatMap { MarkTags.decode(it) }
-            .distinctBy { it.lowercase() }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
+    val availableTags: StateFlow<List<String>> = combine(
+        repo.incompleteTagScopes,
+        _scopeFilter,
+    ) { rows, scope ->
+        MarkScopeLists.tagsForScope(rows.map { it.tags to it.scope }, scope)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -48,35 +52,39 @@ class HomeViewModel(
         _listFilter,
         _searchQuery,
         _keptVisible,
-    ) { filter, query, kept ->
-        Triple(filter, query, kept)
-    }.flatMapLatest { (filter, query, kept) ->
-        val source = when (val q = MarkListQuery.forFilter(filter, kept)) {
+        _scopeFilter,
+    ) { filter, query, kept, scope ->
+        HomeListQuery(filter, query, kept, scope)
+    }.flatMapLatest { q ->
+        val source = when (val query = MarkListQuery.forFilter(q.filter, q.kept)) {
             MarkListQuery.Completed -> repo.observeCompletedEntries()
             MarkListQuery.Incomplete -> repo.observeIncompleteEntries()
-            is MarkListQuery.IncompleteOrIds -> repo.observeIncompleteOrIds(q.ids)
+            is MarkListQuery.IncompleteOrIds -> repo.observeIncompleteOrIds(query.ids)
         }
         source.map { rows ->
             rows.filter { row ->
-                MarkHomeList.matches(
-                    completed = row.entry.completed,
-                    storedTags = row.entry.tags,
-                    text = row.entry.text,
-                    createdBy = row.entry.createdBy,
-                    completedBy = row.entry.completedBy,
-                    filter = filter,
-                    stayVisible = row.entry.id in kept,
-                    query = query,
-                )
+                MarkScope.normalize(row.entry.scope) == q.scope &&
+                    MarkHomeList.matches(
+                        completed = row.entry.completed,
+                        storedTags = row.entry.tags,
+                        text = row.entry.text,
+                        createdBy = row.entry.createdBy,
+                        completedBy = row.entry.completedBy,
+                        filter = q.filter,
+                        stayVisible = row.entry.id in q.kept,
+                        query = q.query,
+                    )
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val hasAnyMarks: StateFlow<Boolean> = repo.hasAnyMarks
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val hasAnyMarks: StateFlow<Boolean> = combine(repo.activeScopes, _scopeFilter) { scopes, scope ->
+        MarkScopeLists.hasScope(scopes, scope)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    val hasCompleted: StateFlow<Boolean> = repo.hasCompleted
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val hasCompleted: StateFlow<Boolean> = combine(repo.completedScopes, _scopeFilter) { scopes, scope ->
+        MarkScopeLists.hasScope(scopes, scope)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val syncState: StateFlow<SyncUiState> = repo.syncState
     val pendingCount: StateFlow<Int> = repo.pendingUploadCount.stateIn(
@@ -110,6 +118,16 @@ class HomeViewModel(
     fun setListFilter(filter: MarkListFilter) {
         _listFilter.value = filter
         _keptVisible.value = emptySet()
+    }
+
+    fun setScopeFilter(scope: String) {
+        val next = MarkScope.normalize(scope)
+        if (_scopeFilter.value == next) return
+        _scopeFilter.value = next
+        _keptVisible.value = emptySet()
+        _listFilter.value = MarkListFilter.All
+        _searchQuery.value = ""
+        _searchOpen.value = false
     }
 
     fun showCompleted() {
@@ -164,3 +182,10 @@ class HomeViewModel(
         viewModelScope.launch { repo.delete(id) }
     }
 }
+
+private data class HomeListQuery(
+    val filter: MarkListFilter,
+    val query: String,
+    val kept: Set<String>,
+    val scope: String,
+)
