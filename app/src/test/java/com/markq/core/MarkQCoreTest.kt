@@ -47,6 +47,45 @@ class ShareCodeTest {
     }
 }
 
+class ShareCodeNicknameTest {
+    @Test
+    fun keepsExistingLocalNickname() {
+        assertEquals("本机昵称", com.markq.core.ShareCodeNickname.keepExisting("本机昵称", "分享码昵称"))
+        assertEquals("本机昵称", com.markq.core.ShareCodeNickname.keepExisting(" 本机昵称 ", ""))
+    }
+
+    @Test
+    fun usesIncomingWhenLocalNicknameIsBlank() {
+        assertEquals("新昵称", com.markq.core.ShareCodeNickname.keepExisting("", "新昵称"))
+        assertEquals("新昵称", com.markq.core.ShareCodeNickname.keepExisting("  ", " 新昵称 "))
+    }
+
+    @Test
+    fun blankIncomingDoesNotInventANickname() {
+        assertEquals("", com.markq.core.ShareCodeNickname.keepExisting("", ""))
+        assertEquals("", com.markq.core.ShareCodeNickname.keepExisting("  ", "  "))
+    }
+
+    @Test
+    fun firstExistingPrefersEarlierLocalName() {
+        assertEquals(
+            "课表昵称",
+            com.markq.core.ShareCodeNickname.firstExisting("课表昵称", "MarkQ昵称"),
+        )
+        assertEquals(
+            "MarkQ昵称",
+            com.markq.core.ShareCodeNickname.firstExisting("", "MarkQ昵称"),
+        )
+        assertEquals("", com.markq.core.ShareCodeNickname.firstExisting("", " "))
+    }
+
+    @Test
+    fun migrationModeSkipsOccupancyCheck() {
+        assertTrue(com.markq.core.ShareCodeNickname.skipOccupancyCheck(true))
+        assertFalse(com.markq.core.ShareCodeNickname.skipOccupancyCheck(false))
+    }
+}
+
 class MarkQLinkTest {
     @Test
     fun roundTripTemplateId() {

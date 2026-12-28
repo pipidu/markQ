@@ -15,7 +15,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,7 +38,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cn.sysu.kcb.BuildConfig
 import cn.sysu.kcb.R
 import cn.sysu.kcb.ui.me.ExpandableCard
 import com.markq.core.MarkPrivateDav
@@ -271,11 +269,27 @@ fun MarkQSettingsContent(
             onClick = { clipboard.setText(AnnotatedString(form.shareCode)) },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.copy_share_code)) }
+        Text(
+            stringResource(R.string.share_code_keep_nickname),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = form.shareCodeDraft,
+            onValueChange = vm::setShareCodeDraft,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.share_code_optional)) },
+        )
+        OutlinedButton(
+            onClick = vm::applyShareCode,
+            enabled = !form.busy && form.shareCodeDraft.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.apply_share_code)) }
     }
 
     ExpandableCard(
         title = stringResource(R.string.settings_group_other),
-        summary = stringResource(R.string.version_label, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+        summary = stringResource(R.string.link_base_url),
         expanded = otherOpen,
         onToggle = { otherOpen = !otherOpen },
     ) {
@@ -292,66 +306,6 @@ fun MarkQSettingsContent(
             placeholder = { Text(MarkQLink.DEFAULT_LINK_BASE) },
             singleLine = true,
         )
-        Text(
-            stringResource(R.string.version_label, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(stringResource(R.string.github_update_mirror), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.github_update_mirror_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = settings.githubUpdateMirror,
-                onCheckedChange = vm::setGithubUpdateMirror,
-            )
-        }
-        OutlinedButton(
-            onClick = vm::checkUpdate,
-            enabled = !form.checkingUpdate,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                when {
-                    form.downloading -> stringResource(R.string.downloading_update)
-                    form.checkingUpdate -> stringResource(R.string.checking_updates)
-                    else -> stringResource(R.string.check_for_updates)
-                },
-            )
-        }
-        if (form.downloading) {
-            if (form.downloadIndeterminate) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            } else {
-                LinearProgressIndicator(
-                    progress = { form.downloadPercent / 100f },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    stringResource(
-                        R.string.update_download_progress,
-                        form.downloadPercent,
-                        com.markq.core.ByteFormat.speed(form.downloadBytesPerSec),
-                    ),
-                )
-            }
-        }
-        val update = form.update
-        if (update != null) {
-            Text(stringResource(R.string.update_ready, update.version))
-            Button(
-                onClick = { vm.installUpdate(context) },
-                enabled = !form.busy && !form.checkingUpdate,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.update_install)) }
-        }
         if (form.message != null) {
             Text(form.message!!)
         }

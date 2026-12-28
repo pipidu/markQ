@@ -40,4 +40,24 @@ class WebDavNicknameOwnershipTest {
         assertTrue(WebDavSyncService.shouldProbeNicknameAvailability("Bob", "Alice", ""))
         assertTrue(WebDavSyncService.shouldProbeNicknameAvailability("Alice", "", ""))
     }
+
+    @Test
+    fun migrationModeSkipsOccupancyProbe() {
+        assertFalse(
+            WebDavSyncService.shouldProbeNicknameAvailability(
+                "Alice",
+                "",
+                "",
+                migrationMode = true,
+            ),
+        )
+        assertTrue(
+            WebDavSyncService.shouldProbeNicknameAvailability(
+                "Alice",
+                "",
+                "",
+                migrationMode = false,
+            ),
+        )
+    }
 }

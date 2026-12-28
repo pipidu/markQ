@@ -32,6 +32,7 @@ data class UserSettings(
     val webdavLastSyncAt: Long = 0L,
     val webdavLastMessage: String = "",
     val webdavLastUploadedNickname: String = "",
+    val webdavMigrationMode: Boolean = false,
     val updateUseMirror: Boolean = true,
     val updateUseMirror2: Boolean = true,
     val updateUseCos: Boolean = true,
@@ -156,6 +157,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setWebDavLastUploadedNickname(nickname: String) {
         context.dataStore.edit { it[Keys.webdavLastUploadedNickname] = nickname.trim() }
+    }
+
+    suspend fun setWebDavMigrationMode(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.webdavMigrationMode] = enabled }
     }
 
     suspend fun setUpdateUseMirror(enabled: Boolean) {
@@ -329,6 +334,7 @@ class SettingsRepository(private val context: Context) {
         webdavLastSyncAt = this[Keys.webdavLastSyncAt] ?: 0L,
         webdavLastMessage = this[Keys.webdavLastMessage].orEmpty(),
         webdavLastUploadedNickname = this[Keys.webdavLastUploadedNickname].orEmpty(),
+        webdavMigrationMode = this[Keys.webdavMigrationMode] ?: false,
         updateUseMirror = this[Keys.updateUseMirror] ?: true,
         updateUseMirror2 = this[Keys.updateUseMirror2] ?: true,
         updateUseCos = this[Keys.updateUseCos] ?: true,
@@ -410,6 +416,7 @@ class SettingsRepository(private val context: Context) {
         val webdavLastSyncAt = longPreferencesKey("webdav_last_sync_at")
         val webdavLastMessage = stringPreferencesKey("webdav_last_message")
         val webdavLastUploadedNickname = stringPreferencesKey("webdav_last_uploaded_nickname")
+        val webdavMigrationMode = booleanPreferencesKey("webdav_migration_mode")
         val updateUseMirror = booleanPreferencesKey("update_use_mirror")
         val updateUseMirror2 = booleanPreferencesKey("update_use_mirror_2")
         val updateUseCos = booleanPreferencesKey("update_use_cos")

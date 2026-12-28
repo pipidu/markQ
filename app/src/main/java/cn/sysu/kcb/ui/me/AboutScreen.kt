@@ -107,12 +107,12 @@ fun AboutScreen(viewModel: AppViewModel, onBack: () -> Unit) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
                 Text("MarkQ", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "版本 ${BuildConfig.VERSION_NAME}",
+                    "版本 ${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）",
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 Text(
-                    "中山大学、广州大学、北京师范大学珠海校区本科教务课表客户端。登录后可导入课表与考试；数据默认保存在本机，也可经 WebDAV 同步到自己的网盘。",
+                    "MarkQ 把课表、考试、好友和团队标记放在同一个应用里。数据默认保存在本机，课表和标记可分别经自己的 WebDAV 同步。检查更新、镜像选项和版本信息都在这一页。",
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                     modifier = Modifier.padding(top = 12.dp),
                 )
