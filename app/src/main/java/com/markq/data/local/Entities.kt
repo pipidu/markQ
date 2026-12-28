@@ -63,6 +63,11 @@ data class SyncCursorEntity(
     val lastModified: String?,
 )
 
+data class TagScopeRow(
+    val tags: String,
+    val scope: String,
+)
+
 data class EntryWithAttachments(
     @Embedded val entry: EntryEntity,
     @Relation(parentColumn = "id", entityColumn = "entryId")

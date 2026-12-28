@@ -85,6 +85,12 @@
     <string name="scope_label">Mark type</string>
     <string name="scope_shared">Shared mark</string>
     <string name="scope_independent">Independent mark</string>
+    <string name="scope_shared_short">Shared</string>
+    <string name="scope_independent_short">Independent</string>
+    <string name="settings_group_shared">Nickname and shared WebDAV</string>
+    <string name="settings_group_private">Independent mark cloud backup</string>
+    <string name="settings_group_backup">Share code and local backup</string>
+    <string name="settings_group_other">Other</string>
     <string name="scope_shared_hint">Shared marks use the existing MarkQ WebDAV folder. Anyone with the share settings can see them.</string>
     <string name="scope_independent_hint">Independent marks stay on this device and back up to a private folder, not the shared folder.</string>
     <string name="target_time">Target time</string>

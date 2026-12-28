@@ -507,6 +507,27 @@ class MergedThemeDefaultTest {
     }
 }
 
+class MarkScopeListsTest {
+    @Test
+    fun tagsAndPresenceStayInsideOneScope() {
+        val rows = listOf(
+            "work\u001Fhome" to com.markq.core.MarkScope.SHARED,
+            "secret" to com.markq.core.MarkScope.INDEPENDENT,
+            "home" to com.markq.core.MarkScope.SHARED,
+        )
+        assertEquals(
+            listOf("home", "work"),
+            com.markq.core.MarkScopeLists.tagsForScope(rows, com.markq.core.MarkScope.SHARED),
+        )
+        assertEquals(
+            listOf("secret"),
+            com.markq.core.MarkScopeLists.tagsForScope(rows, com.markq.core.MarkScope.INDEPENDENT),
+        )
+        assertTrue(com.markq.core.MarkScopeLists.hasScope(listOf("shared", "independent"), "shared"))
+        assertFalse(com.markq.core.MarkScopeLists.hasScope(listOf("shared"), "independent"))
+    }
+}
+
 class MarkPrivateDavTest {
     @Test
     fun privateDirStaysOutsideSharedFolder() {

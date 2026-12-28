@@ -112,7 +112,7 @@ import kotlinx.coroutines.yield
 @Composable
 fun HomeScreen(
     onAdd: () -> Unit,
-    onTemplates: () -> Unit,
+    onTemplates: (scope: String) -> Unit,
     onOpen: (String) -> Unit,
     onSettings: () -> Unit,
     onAddIndependent: () -> Unit = onAdd,
@@ -189,6 +189,12 @@ fun HomeScreen(
                 title = stringResource(R.string.app_name),
                 subtitle = statusLine,
                 onSubtitleClick = statusClick,
+                titleContent = {
+                    ScopeSwitchRow(
+                        selected = scopeFilter,
+                        onSelect = vm::setScopeFilter,
+                    )
+                },
                 actions = {
                     IconButton(onClick = vm::refresh, enabled = !sync.running) {
                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.sync))
@@ -214,7 +220,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SmallFloatingActionButton(
-                    onClick = onTemplates,
+                    onClick = { onTemplates(scopeFilter) },
                     containerColor = ui.fab,
                     contentColor = ui.onFab,
                     elevation = FloatingActionButtonDefaults.elevation(
@@ -267,10 +273,6 @@ fun HomeScreen(
                     },
                 )
             }
-            ScopeFilterRow(
-                selected = scopeFilter,
-                onSelect = vm::setScopeFilter,
-            )
             TagFilterRow(
                 tags = availableTags,
                 selected = listFilter,
@@ -717,25 +719,45 @@ fun formatLastSync(epochMs: Long): String {
 }
 
 @Composable
-private fun ScopeFilterRow(
+private fun ScopeSwitchRow(
     selected: String,
     onSelect: (String) -> Unit,
 ) {
+    val ui = LocalMarkQUiColors.current
     Row(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilterChip(
+        ScopeSwitchLabel(
+            text = stringResource(R.string.scope_shared_short),
             selected = selected == com.markq.core.MarkScope.SHARED,
+            selectedColor = ui.onBar,
             onClick = { onSelect(com.markq.core.MarkScope.SHARED) },
-            label = { Text(stringResource(R.string.scope_shared)) },
         )
-        FilterChip(
+        ScopeSwitchLabel(
+            text = stringResource(R.string.scope_independent_short),
             selected = selected == com.markq.core.MarkScope.INDEPENDENT,
+            selectedColor = ui.onBar,
             onClick = { onSelect(com.markq.core.MarkScope.INDEPENDENT) },
-            label = { Text(stringResource(R.string.scope_independent)) },
         )
     }
+}
+
+@Composable
+private fun ScopeSwitchLabel(
+    text: String,
+    selected: Boolean,
+    selectedColor: Color,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = text,
+        color = selectedColor.copy(alpha = if (selected) 1f else 0.62f),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+        maxLines = 1,
+        modifier = Modifier.clickable(onClick = onClick),
+    )
 }
 
 @Composable

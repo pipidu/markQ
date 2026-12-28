@@ -133,7 +133,9 @@ fun MarkQRoot(
                 composable("home") {
                     HomeScreen(
                         onAdd = { nav.navigate("editor") },
-                        onTemplates = { nav.navigate("templates") },
+                        onTemplates = { scope ->
+                            nav.navigate("templates?scope=${com.markq.core.MarkScope.normalize(scope)}")
+                        },
                         onOpen = { id -> nav.navigate("editor?entryId=$id") },
                         onSettings = onOpenSettings,
                         onAddIndependent = { nav.navigate("editor?scope=independent") },
@@ -142,14 +144,23 @@ fun MarkQRoot(
                 composable("settings") {
                     SettingsScreen(onBack = { nav.popBackStack() })
                 }
-                composable("templates") {
+                composable(
+                    route = "templates?scope={scope}",
+                    arguments = listOf(
+                        navArgument("scope") {
+                            type = NavType.StringType
+                            defaultValue = "shared"
+                        },
+                    ),
+                ) { back ->
+                    val listScope = com.markq.core.MarkScope.normalize(back.arguments?.getString("scope"))
                     TemplateListScreen(
                         onBack = { nav.popBackStack() },
                         onCreate = { nav.navigate("template") },
                         onEdit = { id -> nav.navigate("template/$id") },
                         onUse = { id ->
-                            nav.navigate("fromTemplate/$id") {
-                                popUpTo("templates") { inclusive = true }
+                            nav.navigate("fromTemplate/$id?scope=$listScope") {
+                                popUpTo("home")
                             }
                         },
                     )
@@ -167,7 +178,7 @@ fun MarkQRoot(
                     )
                 }
                 composable(
-                    route = "fromTemplate/{templateId}?camera={camera}&save={save}",
+                    route = "fromTemplate/{templateId}?camera={camera}&save={save}&scope={scope}",
                     arguments = listOf(
                         navArgument("templateId") { type = NavType.StringType },
                         navArgument("camera") {
@@ -178,6 +189,10 @@ fun MarkQRoot(
                             type = NavType.StringType
                             defaultValue = "0"
                         },
+                        navArgument("scope") {
+                            type = NavType.StringType
+                            defaultValue = "shared"
+                        },
                     ),
                 ) { back ->
                     val id = back.arguments?.getString("templateId")
@@ -187,6 +202,7 @@ fun MarkQRoot(
                         templateId = id,
                         openCamera = openCamera,
                         openSave = openSave,
+                        initialScope = back.arguments?.getString("scope"),
                         onDone = { nav.popBackStack() },
                         onSavedFromLink = { entryId ->
                             nav.navigate("editor?entryId=$entryId") {

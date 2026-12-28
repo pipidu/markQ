@@ -28,6 +28,15 @@ interface EntryDao {
     @Query("SELECT tags FROM entries WHERE deleted = 0 AND completed = 0")
     fun observeIncompleteTags(): Flow<List<String>>
 
+    @Query("SELECT tags, scope FROM entries WHERE deleted = 0 AND completed = 0")
+    fun observeIncompleteTagScopes(): Flow<List<TagScopeRow>>
+
+    @Query("SELECT scope FROM entries WHERE deleted = 0")
+    fun observeActiveScopes(): Flow<List<String>>
+
+    @Query("SELECT scope FROM entries WHERE deleted = 0 AND completed = 1")
+    fun observeCompletedScopes(): Flow<List<String>>
+
     @Query("SELECT EXISTS(SELECT 1 FROM entries WHERE deleted = 0)")
     fun observeHasAnyMarks(): Flow<Boolean>
 

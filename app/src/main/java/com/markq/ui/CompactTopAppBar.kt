@@ -22,12 +22,17 @@ fun CompactTopAppBar(
     onSubtitleClick: (() -> Unit)? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
+    titleContent: (@Composable () -> Unit)? = null,
 ) {
     val ui = LocalMarkQUiColors.current
     TopAppBar(
         title = {
             Column {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (titleContent != null) {
+                    titleContent()
+                } else {
+                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         subtitle,
@@ -46,7 +51,7 @@ fun CompactTopAppBar(
         },
         navigationIcon = navigationIcon,
         actions = actions,
-        expandedHeight = if (subtitle.isNullOrBlank()) 48.dp else 56.dp,
+        expandedHeight = if (subtitle.isNullOrBlank()) 48.dp else 64.dp,
         windowInsets = TopAppBarDefaults.windowInsets,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = ui.bar,

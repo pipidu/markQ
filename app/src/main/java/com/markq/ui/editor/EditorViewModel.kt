@@ -82,7 +82,7 @@ class EditorViewModel(
             return
         }
         if (!templateId.isNullOrBlank()) {
-            viewModelScope.launch { loadTemplate(templateId) }
+            viewModelScope.launch { loadTemplate(templateId, initialScope) }
             return
         }
         _state.update {
@@ -141,7 +141,7 @@ class EditorViewModel(
             }
     }
 
-    private suspend fun loadTemplate(templateId: String) {
+    private suspend fun loadTemplate(templateId: String, initialScope: String?) {
         val row = repo.getTemplate(templateId)
         if (row == null) {
             _state.update { it.copy(loaded = true) }
@@ -153,6 +153,7 @@ class EditorViewModel(
                 text = model.text,
                 color = model.color,
                 tags = model.tags,
+                scope = com.markq.core.MarkScope.normalize(initialScope),
                 loaded = true,
             )
         }

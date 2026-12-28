@@ -43,6 +43,9 @@ class MarkRepository(
     val timetableMarks: Flow<List<EntryWithAttachments>> = db.entries().observeTimetableMarks()
     val templates: Flow<List<TemplateEntity>> = db.templates().observeActive()
     val incompleteTags: Flow<List<String>> = db.entries().observeIncompleteTags()
+    val incompleteTagScopes: Flow<List<com.markq.data.local.TagScopeRow>> = db.entries().observeIncompleteTagScopes()
+    val activeScopes: Flow<List<String>> = db.entries().observeActiveScopes()
+    val completedScopes: Flow<List<String>> = db.entries().observeCompletedScopes()
     val hasAnyMarks: Flow<Boolean> = db.entries().observeHasAnyMarks()
     val hasCompleted: Flow<Boolean> = db.entries().observeHasCompleted()
 
