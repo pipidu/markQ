@@ -259,6 +259,7 @@ private fun HomeTabs(
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val hasUpdate = updateState is UpdateCheckState.Available
     var meOpenedForUpdate by rememberSaveable { mutableStateOf(false) }
+    var pendingMarkId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(hasUpdate) {
         if (!hasUpdate) meOpenedForUpdate = false
     }
@@ -336,11 +337,27 @@ private fun HomeTabs(
             popExitTransition = { fadeOut(tween(160)) },
         ) {
             composable("timetable") {
-                TimetableScreen(viewModel = viewModel, onEdit = onEdit, onAdd = onAdd, onLogin = onLogin)
+                TimetableScreen(
+                    viewModel = viewModel,
+                    onEdit = onEdit,
+                    onAdd = onAdd,
+                    onLogin = onLogin,
+                    onOpenMark = { id ->
+                        pendingMarkId = id
+                        tabNav.navigate("markq") { popUpTo("timetable"); launchSingleTop = true }
+                    },
+                )
             }
             composable("exam") { ExamScreen(viewModel) }
             composable("friends") { FriendScreen(viewModel, onSetupSync = onWebDav) }
-            composable("markq") { MarkQRoot(incomingIntents) }
+            composable("markq") {
+                MarkQRoot(
+                    incomingIntents = incomingIntents,
+                    onOpenSettings = { tabNav.navigate("me") { popUpTo("timetable"); launchSingleTop = true } },
+                    pendingMarkId = pendingMarkId,
+                    onPendingMarkConsumed = { pendingMarkId = null },
+                )
+            }
             composable("me") {
                 MeScreen(
                     viewModel = viewModel,

@@ -38,9 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.sysu.kcb.BuildConfig
 import cn.sysu.kcb.R
+import com.markq.core.MarkPrivateDav
 import com.markq.core.MarkQLink
 import com.markq.ui.appViewModel
-import com.markq.ui.theme.ThemeColorPicker
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,13 +48,6 @@ fun SettingsScreen(
     onBack: () -> Unit,
     vm: SettingsViewModel = appViewModel(),
 ) {
-    val form by vm.form.collectAsStateWithLifecycle()
-    val settings by vm.settings.collectAsStateWithLifecycle()
-    val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
-    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importBackup(uri)
-    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -75,224 +68,271 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
-            OutlinedTextField(
-                value = form.nickname,
-                onValueChange = vm::setNickname,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.nickname)) },
-                supportingText = { Text(stringResource(R.string.nickname_required_hint)) },
-                isError = form.nicknameError,
-                singleLine = true,
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(stringResource(R.string.theme_section), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.theme_bar_color), style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(8.dp))
-            ThemeColorPicker(selected = settings.barColor, onSelect = vm::setBarColor)
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.theme_background_color), style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(8.dp))
-            ThemeColorPicker(selected = settings.backgroundColor, onSelect = vm::setBackgroundColor)
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.theme_fab_color), style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(8.dp))
-            ThemeColorPicker(selected = settings.fabColor, onSelect = vm::setFabColor)
-            Spacer(Modifier.height(16.dp))
-            Text(stringResource(R.string.nutstore_label), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.nutstore_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = form.url,
-                onValueChange = vm::setUrl,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.webdav_url)) },
-                singleLine = true,
-            )
-            OutlinedTextField(
-                value = form.remoteDir,
-                onValueChange = vm::setRemoteDir,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.remote_dir)) },
-                supportingText = { Text(stringResource(R.string.remote_dir_hint)) },
-                singleLine = true,
-            )
-            OutlinedTextField(
-                value = form.username,
-                onValueChange = vm::setUsername,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.username_optional)) },
-                singleLine = true,
-            )
-            OutlinedTextField(
-                value = form.password,
-                onValueChange = vm::setPassword,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.password_optional)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = vm::save, enabled = !form.busy, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.save_server))
-            }
-            Spacer(Modifier.height(24.dp))
-            Text(stringResource(R.string.sync_section), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(stringResource(R.string.background_sync), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(R.string.background_sync_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = settings.backgroundSync,
-                    onCheckedChange = vm::setBackgroundSync,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(
-                onClick = { vm.exportBackup(context) },
-                enabled = !form.busy && !form.exporting,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    if (form.exporting) {
-                        stringResource(R.string.exporting_backup)
-                    } else {
-                        stringResource(R.string.export_backup)
-                    },
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.import_backup_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { importBackup.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
-                enabled = !form.busy && !form.importing,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    if (form.importing) {
-                        stringResource(R.string.importing_backup)
-                    } else {
-                        stringResource(R.string.import_backup)
-                    },
-                )
-            }
-            Spacer(Modifier.height(24.dp))
-            Text(stringResource(R.string.share_code), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.share_code_help),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(form.shareCode, style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(
-                onClick = { clipboard.setText(AnnotatedString(form.shareCode)) },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.copy_share_code)) }
-            Spacer(Modifier.height(24.dp))
-            Text(stringResource(R.string.link_base_section), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.link_base_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = form.linkBaseUrl,
-                onValueChange = vm::setLinkBaseUrl,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.link_base_url)) },
-                placeholder = { Text(MarkQLink.DEFAULT_LINK_BASE) },
-                singleLine = true,
-            )
-            Spacer(Modifier.height(24.dp))
-            Text(
-                stringResource(R.string.version_label, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(stringResource(R.string.github_update_mirror), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(R.string.github_update_mirror_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = settings.githubUpdateMirror,
-                    onCheckedChange = vm::setGithubUpdateMirror,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(
-                onClick = vm::checkUpdate,
-                enabled = !form.checkingUpdate,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    when {
-                        form.downloading -> stringResource(R.string.downloading_update)
-                        form.checkingUpdate -> stringResource(R.string.checking_updates)
-                        else -> stringResource(R.string.check_for_updates)
-                    },
-                )
-            }
-            if (form.downloading) {
-                Spacer(Modifier.height(8.dp))
-                if (form.downloadIndeterminate) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                } else {
-                    LinearProgressIndicator(
-                        progress = { form.downloadPercent / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        stringResource(
-                            R.string.update_download_progress,
-                            form.downloadPercent,
-                            com.markq.core.ByteFormat.speed(form.downloadBytesPerSec),
-                        ),
-                    )
-                }
-            }
-            val update = form.update
-            if (update != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.update_ready, update.version))
-                Button(
-                    onClick = { vm.installUpdate(context) },
-                    enabled = !form.busy && !form.checkingUpdate,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.update_install)) }
-            }
-            if (form.message != null) {
-                Spacer(Modifier.height(12.dp))
-                Text(form.message!!)
-            }
+            MarkQSettingsContent(vm)
         }
+    }
+}
+
+@Composable
+fun MarkQSettingsContent(
+    vm: SettingsViewModel = appViewModel(),
+) {
+    val form by vm.form.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importBackup(uri)
+    }
+    OutlinedTextField(
+        value = form.nickname,
+        onValueChange = vm::setNickname,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.nickname)) },
+        supportingText = { Text(stringResource(R.string.nickname_required_hint)) },
+        isError = form.nicknameError,
+        singleLine = true,
+    )
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(onClick = vm::saveNicknameOnly, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.save_nickname))
+    }
+    Spacer(Modifier.height(16.dp))
+    Text(stringResource(R.string.shared_webdav_section), style = MaterialTheme.typography.titleMedium)
+    Text(
+        stringResource(R.string.nutstore_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+        value = form.url,
+        onValueChange = vm::setUrl,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.webdav_url)) },
+        singleLine = true,
+    )
+    OutlinedTextField(
+        value = form.remoteDir,
+        onValueChange = vm::setRemoteDir,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.remote_dir)) },
+        supportingText = { Text(stringResource(R.string.remote_dir_hint)) },
+        singleLine = true,
+    )
+    OutlinedTextField(
+        value = form.username,
+        onValueChange = vm::setUsername,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.username_optional)) },
+        singleLine = true,
+    )
+    OutlinedTextField(
+        value = form.password,
+        onValueChange = vm::setPassword,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.password_optional)) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+    )
+    Spacer(Modifier.height(12.dp))
+    Button(onClick = vm::save, enabled = !form.busy, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.save_server))
+    }
+    Spacer(Modifier.height(24.dp))
+    Text(stringResource(R.string.private_backup_section), style = MaterialTheme.typography.titleMedium)
+    Text(
+        stringResource(R.string.private_backup_hint, MarkPrivateDav.DEFAULT_DIR),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+        value = form.privateUrl,
+        onValueChange = vm::setPrivateUrl,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.private_webdav_url)) },
+        supportingText = { Text(stringResource(R.string.private_webdav_url_hint)) },
+        singleLine = true,
+    )
+    OutlinedTextField(
+        value = form.privateDir,
+        onValueChange = vm::setPrivateDir,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.private_dir)) },
+        supportingText = { Text(stringResource(R.string.private_dir_hint, MarkPrivateDav.DEFAULT_DIR)) },
+        singleLine = true,
+    )
+    OutlinedTextField(
+        value = form.privateUsername,
+        onValueChange = vm::setPrivateUsername,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.private_username)) },
+        singleLine = true,
+    )
+    OutlinedTextField(
+        value = form.privatePassword,
+        onValueChange = vm::setPrivatePassword,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.private_password)) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+    )
+    Spacer(Modifier.height(12.dp))
+    Button(onClick = vm::savePrivateBackup, enabled = !form.busy, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.save_private_backup))
+    }
+    Spacer(Modifier.height(24.dp))
+    Text(stringResource(R.string.sync_section), style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(8.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(stringResource(R.string.background_sync), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.background_sync_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = settings.backgroundSync,
+            onCheckedChange = vm::setBackgroundSync,
+        )
+    }
+    Spacer(Modifier.height(12.dp))
+    OutlinedButton(
+        onClick = { vm.exportBackup(context) },
+        enabled = !form.busy && !form.exporting,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            if (form.exporting) {
+                stringResource(R.string.exporting_backup)
+            } else {
+                stringResource(R.string.export_backup)
+            },
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        stringResource(R.string.import_backup_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(
+        onClick = { importBackup.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+        enabled = !form.busy && !form.importing,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            if (form.importing) {
+                stringResource(R.string.importing_backup)
+            } else {
+                stringResource(R.string.import_backup)
+            },
+        )
+    }
+    Spacer(Modifier.height(24.dp))
+    Text(stringResource(R.string.share_code), style = MaterialTheme.typography.titleMedium)
+    Text(
+        stringResource(R.string.share_code_help),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    Text(form.shareCode, style = MaterialTheme.typography.bodySmall)
+    OutlinedButton(
+        onClick = { clipboard.setText(AnnotatedString(form.shareCode)) },
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(stringResource(R.string.copy_share_code)) }
+    Spacer(Modifier.height(24.dp))
+    Text(stringResource(R.string.link_base_section), style = MaterialTheme.typography.titleMedium)
+    Text(
+        stringResource(R.string.link_base_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+        value = form.linkBaseUrl,
+        onValueChange = vm::setLinkBaseUrl,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.link_base_url)) },
+        placeholder = { Text(MarkQLink.DEFAULT_LINK_BASE) },
+        singleLine = true,
+    )
+    Spacer(Modifier.height(24.dp))
+    Text(
+        stringResource(R.string.version_label, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    Spacer(Modifier.height(8.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(stringResource(R.string.github_update_mirror), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.github_update_mirror_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = settings.githubUpdateMirror,
+            onCheckedChange = vm::setGithubUpdateMirror,
+        )
+    }
+    Spacer(Modifier.height(12.dp))
+    OutlinedButton(
+        onClick = vm::checkUpdate,
+        enabled = !form.checkingUpdate,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            when {
+                form.downloading -> stringResource(R.string.downloading_update)
+                form.checkingUpdate -> stringResource(R.string.checking_updates)
+                else -> stringResource(R.string.check_for_updates)
+            },
+        )
+    }
+    if (form.downloading) {
+        Spacer(Modifier.height(8.dp))
+        if (form.downloadIndeterminate) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        } else {
+            LinearProgressIndicator(
+                progress = { form.downloadPercent / 100f },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(
+                    R.string.update_download_progress,
+                    form.downloadPercent,
+                    com.markq.core.ByteFormat.speed(form.downloadBytesPerSec),
+                ),
+            )
+        }
+    }
+    val update = form.update
+    if (update != null) {
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.update_ready, update.version))
+        Button(
+            onClick = { vm.installUpdate(context) },
+            enabled = !form.busy && !form.checkingUpdate,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.update_install)) }
+    }
+    if (form.message != null) {
+        Spacer(Modifier.height(12.dp))
+        Text(form.message!!)
     }
 }

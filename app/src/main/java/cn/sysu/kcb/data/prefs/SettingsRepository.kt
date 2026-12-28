@@ -443,7 +443,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     companion object {
-        const val DEFAULT_THEME_COLOR = 0xFF8C1A1AL
+        const val DEFAULT_THEME_COLOR = 0xFF1B7A4EL
         const val DEFAULT_SCHOOL_ID = "sysu"
         const val THEME_MODE_SYSTEM = "system"
         const val THEME_MODE_LIGHT = "light"

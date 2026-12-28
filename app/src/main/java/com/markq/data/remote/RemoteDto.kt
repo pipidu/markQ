@@ -38,6 +38,10 @@ data class RemoteEntry(
     val longitude: Double? = null,
     val placeName: String? = null,
     val attachments: List<RemoteAttachment> = emptyList(),
+    val targetAt: String? = null,
+    val showOccurredOnTimetable: Boolean = false,
+    val showTargetOnTimetable: Boolean = false,
+    val scope: String = com.markq.core.MarkScope.SHARED,
 ) {
     fun toModel(): MarkEntry = MarkEntry(
         id = id,
@@ -59,6 +63,10 @@ data class RemoteEntry(
         latitude = latitude,
         longitude = longitude,
         placeName = placeName,
+        targetAt = IsoTime.parse(targetAt),
+        showOccurredOnTimetable = showOccurredOnTimetable,
+        showTargetOnTimetable = showTargetOnTimetable,
+        scope = com.markq.core.MarkScope.normalize(scope),
         attachments = attachments.map {
             MarkAttachment(
                 id = it.id,
@@ -92,6 +100,10 @@ data class RemoteEntry(
             latitude = entry.latitude,
             longitude = entry.longitude,
             placeName = entry.placeName,
+            targetAt = entry.targetAt?.let(IsoTime::format),
+            showOccurredOnTimetable = entry.showOccurredOnTimetable,
+            showTargetOnTimetable = entry.showTargetOnTimetable,
+            scope = com.markq.core.MarkScope.normalize(entry.scope),
             attachments = entry.attachments.map {
                 RemoteAttachment(
                     id = it.id,

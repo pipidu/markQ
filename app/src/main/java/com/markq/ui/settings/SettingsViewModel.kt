@@ -38,6 +38,10 @@ data class SettingsForm(
     val nicknameError: Boolean = false,
     val exporting: Boolean = false,
     val importing: Boolean = false,
+    val privateUrl: String = "",
+    val privateDir: String = com.markq.core.MarkPrivateDav.DEFAULT_DIR,
+    val privateUsername: String = "",
+    val privatePassword: String = "",
 )
 
 class SettingsViewModel(
@@ -75,6 +79,10 @@ class SettingsViewModel(
                             password = cfg.password,
                             shareCode = ShareCode.encode(url, cfg.username, cfg.password, dir),
                             linkBaseUrl = cfg.linkBaseUrl.ifBlank { MarkQLink.DEFAULT_LINK_BASE },
+                            privateUrl = cfg.privateUrl,
+                            privateDir = cfg.privateDir.ifBlank { com.markq.core.MarkPrivateDav.DEFAULT_DIR },
+                            privateUsername = cfg.privateUsername,
+                            privatePassword = cfg.privatePassword,
                         )
                     }
                 }
@@ -115,6 +123,42 @@ class SettingsViewModel(
     }
     fun setPassword(value: String) = _form.update {
         it.copy(password = value, shareCode = ShareCode.encode(it.url, it.username, value, it.remoteDir))
+    }
+    fun setPrivateUrl(value: String) = _form.update { it.copy(privateUrl = value) }
+    fun setPrivateDir(value: String) = _form.update { it.copy(privateDir = value) }
+    fun setPrivateUsername(value: String) = _form.update { it.copy(privateUsername = value) }
+    fun setPrivatePassword(value: String) = _form.update { it.copy(privatePassword = value) }
+
+    fun saveNicknameOnly() {
+        val f = _form.value
+        if (f.nickname.isBlank()) {
+            _form.update {
+                it.copy(
+                    message = app.getString(R.string.error_nickname_required),
+                    nicknameError = true,
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            runCatching { repo.saveNickname(f.nickname) }
+                .onSuccess { _form.update { it.copy(message = app.getString(R.string.saved), nicknameError = false) } }
+                .onFailure { err -> _form.update { it.copy(message = err.message) } }
+        }
+    }
+
+    fun savePrivateBackup() {
+        val f = _form.value
+        viewModelScope.launch {
+            _form.update { it.copy(busy = true, message = null) }
+            runCatching {
+                repo.savePrivateBackup(f.privateUrl, f.privateDir, f.privateUsername, f.privatePassword)
+            }.onSuccess {
+                _form.update { it.copy(busy = false, message = app.getString(R.string.saved)) }
+            }.onFailure { err ->
+                _form.update { it.copy(busy = false, message = err.message) }
+            }
+        }
     }
 
     fun setBarColor(hex: String) {

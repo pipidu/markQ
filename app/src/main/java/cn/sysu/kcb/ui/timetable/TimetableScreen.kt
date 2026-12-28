@@ -137,6 +137,7 @@ fun TimetableScreen(
     onEdit: (Long) -> Unit,
     onAdd: (Int, Int, String) -> Unit,
     onLogin: () -> Unit,
+    onOpenMark: (String) -> Unit = {},
 ) {
     val settings by remember {
         viewModel.settings
@@ -146,6 +147,7 @@ fun TimetableScreen(
     val repo = KcbApp.instance.container.timetable
     val loadedSnapshot by viewModel.timetableSnapshot.collectAsStateWithLifecycle()
     val snapshot = loadedSnapshot ?: TimetableSnapshot(null, emptyList(), emptyList(), emptyList())
+    val markRows by com.markq.MarkQRuntime.container.repository.timetableMarks.collectAsStateWithLifecycle(emptyList())
     val semesters by repo.semesters.collectAsStateWithLifecycle(emptyList())
     val semesterAnchor = remember(settings.selectedSemester, semesters) {
         semesters.firstOrNull { it.isCurrent }?.acadYearSemester
@@ -458,6 +460,12 @@ fun TimetableScreen(
                             noteEditable = !settings.stickyNotesLocked,
                             onNoteChange = { viewModel.saveStickyNote(it) },
                             onNoteEdit = { editingNote = it },
+                            markPins = markPinsForWeek(
+                                markRows,
+                                academicWeek ?: selectedWeek,
+                                snapshot,
+                            ),
+                            onOpenMark = onOpenMark,
                             periodHeightDp = settings.periodHeightDp,
                             todayHighlightEnabled = settings.todayHighlightEnabled,
                             todayHighlightColor = settings.todayHighlightColor,
@@ -509,6 +517,8 @@ fun TimetableScreen(
                                 noteEditable = !settings.stickyNotesLocked,
                                 onNoteChange = { viewModel.saveStickyNote(it) },
                                 onNoteEdit = { editingNote = it },
+                                markPins = markPinsForWeek(markRows, weekNo, snapshot),
+                                onOpenMark = onOpenMark,
                                 periodHeightDp = settings.periodHeightDp,
                                 todayHighlightEnabled = settings.todayHighlightEnabled,
                                 todayHighlightColor = settings.todayHighlightColor,
@@ -898,6 +908,8 @@ internal fun TimetableGrid(
     noteEditable: Boolean = false,
     onNoteChange: ((StickyNoteEntity) -> Unit)? = null,
     onNoteEdit: ((StickyNoteEntity) -> Unit)? = null,
+    markPins: List<cn.sysu.kcb.domain.MarkTimetablePin> = emptyList(),
+    onOpenMark: ((String) -> Unit)? = null,
     periodHeightDp: Int = SettingsRepository.DEFAULT_PERIOD_HEIGHT_DP,
     todayHighlightEnabled: Boolean = true,
     todayHighlightColor: Long = 0L,
@@ -1240,6 +1252,18 @@ internal fun TimetableGrid(
                     onEdit = onNoteEdit,
                 )
             }
+            if (markPins.isNotEmpty() && onOpenMark != null) {
+                MarkTimetableNoteLayer(
+                    pins = markPins,
+                    gridW = gridW,
+                    gridH = gridH,
+                    headerH = headerH,
+                    timeW = timeW,
+                    periodH = periodH,
+                    periodCount = rows.size,
+                    onOpen = onOpenMark,
+                )
+            }
         }
     }
 }
@@ -1488,4 +1512,31 @@ private fun nextHighlightDelayMs(periods: List<PeriodEntity>, now: LocalTime): L
         }
         .minOrNull() ?: 30_000L
     return millis.coerceIn(5_000L, 60_000L)
+}
+
+private fun markPinsForWeek(
+    rows: List<com.markq.data.local.EntryWithAttachments>,
+    weekNo: Int,
+    snapshot: TimetableSnapshot,
+): List<cn.sysu.kcb.domain.MarkTimetablePin> {
+    val sources = rows.map { row ->
+        cn.sysu.kcb.domain.MarkTimetableSource(
+            id = row.entry.id,
+            text = row.entry.text,
+            color = row.entry.color,
+            occurredAt = row.entry.occurredAt,
+            targetAt = row.entry.targetAt,
+            showOccurredOnTimetable = row.entry.showOccurredOnTimetable,
+            showTargetOnTimetable = row.entry.showTargetOnTimetable,
+            independent = com.markq.core.MarkScope.isIndependent(row.entry.scope),
+            deleted = row.entry.deleted,
+        )
+    }
+    return cn.sysu.kcb.domain.MarkTimetablePins.pinsForWeek(
+        marks = sources,
+        weekNo = weekNo,
+        weeks = snapshot.weeks,
+        periods = snapshot.periods,
+        semesterStartMillis = snapshot.semester?.startMillis ?: 0L,
+    )
 }

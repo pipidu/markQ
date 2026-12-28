@@ -66,3 +66,7 @@
 -keep class kotlin.coroutines.** { *; }
 -keep class kotlinx.coroutines.** { *; }
 -dontwarn kotlinx.coroutines.**
+
+# security-crypto / Tink reference Error Prone annotations that are not packaged.
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn com.google.crypto.tink.**

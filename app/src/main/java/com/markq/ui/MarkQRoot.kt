@@ -45,6 +45,9 @@ import kotlinx.coroutines.flow.StateFlow
 @Composable
 fun MarkQRoot(
     incomingIntents: StateFlow<Pair<Int, Intent?>>,
+    onOpenSettings: () -> Unit = {},
+    pendingMarkId: String? = null,
+    onPendingMarkConsumed: () -> Unit = {},
 ) {
     val main: MainViewModel = appViewModel()
     val settings by main.settings.collectAsStateWithLifecycle()
@@ -52,23 +55,28 @@ fun MarkQRoot(
     val openTemplateId by main.openTemplateId.collectAsStateWithLifecycle()
     val openTemplateMode by main.openTemplateMode.collectAsStateWithLifecycle()
     val linkError by main.linkError.collectAsStateWithLifecycle()
-    MarkQTheme(
-        barHex = settings.barColor,
-        backgroundHex = settings.backgroundColor,
-        fabHex = settings.fabColor,
-    ) {
+    MarkQTheme {
         val update by main.update.collectAsStateWithLifecycle()
         val snackbar = remember { SnackbarHostState() }
         val nav = rememberNavController()
         val context = LocalContext.current
-        val start = if (settings.isConfigured) "home" else "setup"
+        val start = if (settings.canUseMarks) "home" else "setup"
 
         LaunchedEffect(incoming.first) {
             main.handleIntent(incoming.second)
         }
 
-        LaunchedEffect(settings.isConfigured, openTemplateId, openTemplateMode) {
-            if (!settings.isConfigured) {
+        LaunchedEffect(pendingMarkId, settings.canUseMarks) {
+            val id = pendingMarkId ?: return@LaunchedEffect
+            if (!settings.canUseMarks) return@LaunchedEffect
+            nav.navigate("editor?entryId=$id") {
+                launchSingleTop = true
+            }
+            onPendingMarkConsumed()
+        }
+
+        LaunchedEffect(settings.canUseMarks, settings.isConfigured, openTemplateId, openTemplateMode) {
+            if (!settings.canUseMarks) {
                 val current = nav.currentDestination?.route
                 if (current != "setup") {
                     nav.navigate("setup") {
@@ -127,7 +135,8 @@ fun MarkQRoot(
                         onAdd = { nav.navigate("editor") },
                         onTemplates = { nav.navigate("templates") },
                         onOpen = { id -> nav.navigate("editor?entryId=$id") },
-                        onSettings = { nav.navigate("settings") },
+                        onSettings = onOpenSettings,
+                        onAddIndependent = { nav.navigate("editor?scope=independent") },
                     )
                 }
                 composable("settings") {
@@ -187,17 +196,22 @@ fun MarkQRoot(
                     )
                 }
                 composable(
-                    route = "editor?entryId={entryId}",
+                    route = "editor?entryId={entryId}&scope={scope}",
                     arguments = listOf(
                         navArgument("entryId") {
                             type = NavType.StringType
                             nullable = true
                             defaultValue = null
                         },
+                        navArgument("scope") {
+                            type = NavType.StringType
+                            defaultValue = "shared"
+                        },
                     ),
                 ) { back ->
                     EditorScreen(
                         entryId = back.arguments?.getString("entryId"),
+                        initialScope = back.arguments?.getString("scope"),
                         onDone = { nav.popBackStack() },
                     )
                 }

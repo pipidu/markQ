@@ -40,7 +40,13 @@ class AppContainer(app: Application) {
         .build()
 
     val db: MarkDatabase = Room.databaseBuilder(app, MarkDatabase::class.java, "markq.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        .addMigrations(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            com.markq.data.local.MIGRATION_5_6,
+        )
         .fallbackToDestructiveMigration()
         .build()
 
@@ -82,7 +88,7 @@ object MarkQRuntime : ImageLoaderFactory {
             container.settings.settings.collect { cfg ->
                 com.markq.data.remote.BackgroundSyncScheduler.apply(
                     application,
-                    cfg.backgroundSync && cfg.isConfigured,
+                    cfg.backgroundSync && cfg.hasNickname && (cfg.hasServer || cfg.hasPrivateBackup),
                 )
             }
         }

@@ -127,5 +127,13 @@ fun SetupScreen(vm: SetupViewModel = appViewModel()) {
                 Text(stringResource(R.string.save_and_connect))
             }
         }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = vm::saveNicknameOnly,
+            enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.setup_independent_only))
+        }
     }
 }

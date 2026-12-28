@@ -50,7 +50,7 @@ class MainViewModel(
         updates.startOnLaunch()
         viewModelScope.launch {
             repo.settingsFlow.collect {
-                if (it.isConfigured) resolvePending()
+                if (it.canUseMarks) resolvePending()
             }
         }
     }

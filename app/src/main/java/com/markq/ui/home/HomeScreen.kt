@@ -115,6 +115,7 @@ fun HomeScreen(
     onTemplates: () -> Unit,
     onOpen: (String) -> Unit,
     onSettings: () -> Unit,
+    onAddIndependent: () -> Unit = onAdd,
     vm: HomeViewModel = appViewModel(),
 ) {
     val entries by vm.entries.collectAsStateWithLifecycle()
@@ -122,6 +123,7 @@ fun HomeScreen(
     val hasCompleted by vm.hasCompleted.collectAsStateWithLifecycle()
     val availableTags by vm.availableTags.collectAsStateWithLifecycle()
     val listFilter by vm.listFilter.collectAsStateWithLifecycle()
+    val scopeFilter by vm.scopeFilter.collectAsStateWithLifecycle()
     val searchQuery by vm.searchQuery.collectAsStateWithLifecycle()
     val searchOpen by vm.searchOpen.collectAsStateWithLifecycle()
     val pulling by vm.pulling.collectAsStateWithLifecycle()
@@ -226,7 +228,9 @@ fun HomeScreen(
                     )
                 }
                 FloatingActionButton(
-                    onClick = onAdd,
+                    onClick = {
+                        if (scopeFilter == com.markq.core.MarkScope.INDEPENDENT) onAddIndependent() else onAdd()
+                    },
                     containerColor = ui.fab,
                     contentColor = ui.onFab,
                     elevation = FloatingActionButtonDefaults.elevation(
@@ -263,6 +267,10 @@ fun HomeScreen(
                     },
                 )
             }
+            ScopeFilterRow(
+                selected = scopeFilter,
+                onSelect = vm::setScopeFilter,
+            )
             TagFilterRow(
                 tags = availableTags,
                 selected = listFilter,
@@ -479,7 +487,7 @@ private fun MarkCard(
     val completed = row.entry.completed
     val ui = LocalMarkQUiColors.current
     val accent = MarkColor.parseArgb(row.entry.color)?.let { Color(it.toInt()) }
-    val surface = Color.White
+    val surface = MaterialTheme.colorScheme.surface
     val container = if (accent != null) {
         accent.copy(alpha = if (completed) 0.12f else 0.22f).compositeOver(surface)
     } else {
@@ -541,6 +549,22 @@ private fun MarkCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    if (com.markq.core.MarkScope.isIndependent(row.entry.scope)) {
+                        stringResource(R.string.scope_independent)
+                    } else {
+                        stringResource(R.string.scope_shared)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                row.entry.targetAt?.let { target ->
+                    Text(
+                        stringResource(R.string.target_time_value, formatWhen(target)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
                     stringResource(
                         R.string.last_modified,
@@ -608,7 +632,7 @@ private fun MarkCard(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0x140B6E4F))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
@@ -689,6 +713,28 @@ fun formatLastSync(epochMs: Long): String {
         lastSyncFmt.format(then)
     } else {
         lastSyncDayFmt.format(then)
+    }
+}
+
+@Composable
+private fun ScopeFilterRow(
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = selected == com.markq.core.MarkScope.SHARED,
+            onClick = { onSelect(com.markq.core.MarkScope.SHARED) },
+            label = { Text(stringResource(R.string.scope_shared)) },
+        )
+        FilterChip(
+            selected = selected == com.markq.core.MarkScope.INDEPENDENT,
+            onClick = { onSelect(com.markq.core.MarkScope.INDEPENDENT) },
+            label = { Text(stringResource(R.string.scope_independent)) },
+        )
     }
 }
 

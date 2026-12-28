@@ -94,6 +94,7 @@ import cn.sysu.kcb.ui.theme.KcbFilterChip
 import cn.sysu.kcb.ui.theme.KcbTopBar
 import cn.sysu.kcb.ui.theme.PresetThemeColors
 import cn.sysu.kcb.ui.theme.kcbSegmentedButtonColors
+import com.markq.ui.settings.MarkQSettingsContent
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -181,6 +182,12 @@ fun MeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
+            Text(
+                "课程表",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+            )
             ExpandableCard(
                 title = "账号",
                 summary = accountSummary(settings, sessionStatus, checkingSession),
@@ -628,6 +635,21 @@ fun MeScreen(
                 },
                 modifier = Modifier.clickable { onAbout() },
             )
+            Text(
+                "MarkQ",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            )
+            Text(
+                "标记设置单独存放，不会改课程表的 WebDAV。外观跟随上面的课程表主题。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                MarkQSettingsContent()
+            }
         }
     }
     if (showColor) {

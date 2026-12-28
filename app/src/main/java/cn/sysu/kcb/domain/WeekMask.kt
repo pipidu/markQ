@@ -98,7 +98,7 @@ object WeekMask {
 fun String.cleanJwxt(): String = trim().trimEnd('/').trim()
 
 object CourseColors {
-    const val DEFAULT_THEME = 0xFF8C1A1AL
+    const val DEFAULT_THEME = 0xFF1B7A4EL
 
     private val legacyPalette = listOf(
         0xFFC62828L, 0xFFAD1457L, 0xFFC2185BL, 0xFF880E4FL, 0xFF6A1B9AL,

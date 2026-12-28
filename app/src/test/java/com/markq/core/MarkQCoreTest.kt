@@ -195,6 +195,22 @@ class EntryMergeTest {
     }
 
     @Test
+    fun missingScopeDefaultsToSharedAndTargetFollowsContent() {
+        val local = base().copy(
+            targetAt = java.time.Instant.parse("2026-01-02T10:00:00Z"),
+            showTargetOnTimetable = true,
+            scope = com.markq.core.MarkScope.INDEPENDENT,
+            contentUpdatedAt = java.time.Instant.parse("2026-01-01T12:00:00Z"),
+        )
+        val remote = base()
+        val merged = EntryMerge.merge(local, remote)
+        assertEquals(java.time.Instant.parse("2026-01-02T10:00:00Z"), merged.targetAt)
+        assertTrue(merged.showTargetOnTimetable)
+        assertEquals(com.markq.core.MarkScope.INDEPENDENT, merged.scope)
+        assertEquals(com.markq.core.MarkScope.SHARED, com.markq.core.MarkScope.normalize(null))
+    }
+
+    @Test
     fun colorFollowsContentTimestamp() {
         val local = base().copy(
             color = "#F6C945",
@@ -480,6 +496,39 @@ class MarkColorTest {
         assertEquals("#FFFFFF", UiThemeDefaults.BACKGROUND)
         assertEquals("#FFFFFF", UiThemeDefaults.FAB)
         assertEquals("#0B6E4F", UiThemeDefaults.CARD_BORDER)
+    }
+}
+
+class MergedThemeDefaultTest {
+    @Test
+    fun defaultThemeIsGuangdaGreen() {
+        assertEquals(0xFF1B7A4EL, cn.sysu.kcb.data.prefs.SettingsRepository.DEFAULT_THEME_COLOR)
+        assertEquals(0xFF1B7A4EL, cn.sysu.kcb.domain.CourseColors.DEFAULT_THEME)
+    }
+}
+
+class MarkPrivateDavTest {
+    @Test
+    fun privateDirStaysOutsideSharedFolder() {
+        assertEquals("MarkQ-private", com.markq.core.MarkPrivateDav.resolvedDir("MarkQ", ""))
+        assertEquals("MarkQ-private", com.markq.core.MarkPrivateDav.resolvedDir("MarkQ", "MarkQ"))
+        assertEquals(
+            "https://dav.jianguoyun.com/dav/MarkQ-private/",
+            com.markq.core.MarkPrivateDav.collectionUrl(
+                "https://dav.jianguoyun.com/dav/",
+                "MarkQ",
+                "",
+                "MarkQ-private",
+            ),
+        )
+        assertTrue(
+            !com.markq.core.MarkPrivateDav.collectionUrl(
+                "https://dav.jianguoyun.com/dav/",
+                "MarkQ",
+                "",
+                "",
+            ).contains("/MarkQ/"),
+        )
     }
 }
 

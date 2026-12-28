@@ -25,6 +25,8 @@ class HomeViewModel(
 ) : ViewModel() {
     private val _listFilter = MutableStateFlow<MarkListFilter>(MarkListFilter.All)
     val listFilter: StateFlow<MarkListFilter> = _listFilter.asStateFlow()
+    private val _scopeFilter = MutableStateFlow(com.markq.core.MarkScope.SHARED)
+    val scopeFilter: StateFlow<String> = _scopeFilter.asStateFlow()
     private val _keptVisible = MutableStateFlow<Set<String>>(emptySet())
     private val _justCompletedNonce = MutableStateFlow(0)
     val justCompletedNonce: StateFlow<Int> = _justCompletedNonce.asStateFlow()
@@ -48,26 +50,28 @@ class HomeViewModel(
         _listFilter,
         _searchQuery,
         _keptVisible,
-    ) { filter, query, kept ->
-        Triple(filter, query, kept)
-    }.flatMapLatest { (filter, query, kept) ->
-        val source = when (val q = MarkListQuery.forFilter(filter, kept)) {
+        _scopeFilter,
+    ) { filter, query, kept, scope ->
+        HomeListQuery(filter, query, kept, scope)
+    }.flatMapLatest { q ->
+        val source = when (val query = MarkListQuery.forFilter(q.filter, q.kept)) {
             MarkListQuery.Completed -> repo.observeCompletedEntries()
             MarkListQuery.Incomplete -> repo.observeIncompleteEntries()
-            is MarkListQuery.IncompleteOrIds -> repo.observeIncompleteOrIds(q.ids)
+            is MarkListQuery.IncompleteOrIds -> repo.observeIncompleteOrIds(query.ids)
         }
         source.map { rows ->
             rows.filter { row ->
-                MarkHomeList.matches(
-                    completed = row.entry.completed,
-                    storedTags = row.entry.tags,
-                    text = row.entry.text,
-                    createdBy = row.entry.createdBy,
-                    completedBy = row.entry.completedBy,
-                    filter = filter,
-                    stayVisible = row.entry.id in kept,
-                    query = query,
-                )
+                com.markq.core.MarkScope.normalize(row.entry.scope) == q.scope &&
+                    MarkHomeList.matches(
+                        completed = row.entry.completed,
+                        storedTags = row.entry.tags,
+                        text = row.entry.text,
+                        createdBy = row.entry.createdBy,
+                        completedBy = row.entry.completedBy,
+                        filter = q.filter,
+                        stayVisible = row.entry.id in q.kept,
+                        query = q.query,
+                    )
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -110,6 +114,12 @@ class HomeViewModel(
     fun setListFilter(filter: MarkListFilter) {
         _listFilter.value = filter
         _keptVisible.value = emptySet()
+    }
+
+    fun setScopeFilter(scope: String) {
+        _scopeFilter.value = com.markq.core.MarkScope.normalize(scope)
+        _keptVisible.value = emptySet()
+        _listFilter.value = MarkListFilter.All
     }
 
     fun showCompleted() {
@@ -164,3 +174,10 @@ class HomeViewModel(
         viewModelScope.launch { repo.delete(id) }
     }
 }
+
+private data class HomeListQuery(
+    val filter: MarkListFilter,
+    val query: String,
+    val kept: Set<String>,
+    val scope: String,
+)

@@ -20,7 +20,9 @@ class IncrementalSyncWorker(
     override suspend fun doWork(): Result {
         if (!MarkQRuntime.isReady) return Result.success()
         val cfg = MarkQRuntime.container.settings.current()
-        if (!cfg.backgroundSync || !cfg.isConfigured) return Result.success()
+        if (!cfg.backgroundSync || !cfg.hasNickname || (!cfg.hasServer && !cfg.hasPrivateBackup)) {
+            return Result.success()
+        }
         MarkQRuntime.container.sync.sync()
         return Result.success()
     }

@@ -46,6 +46,17 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE dirty = 1")
     suspend fun getDirty(): List<EntryWithAttachments>
 
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM entries
+        WHERE deleted = 0
+          AND (showOccurredOnTimetable = 1 OR (showTargetOnTimetable = 1 AND targetAt IS NOT NULL))
+        ORDER BY occurredAt DESC
+        """,
+    )
+    fun observeTimetableMarks(): Flow<List<EntryWithAttachments>>
+
     @Query("SELECT COUNT(*) FROM entries WHERE dirty = 1")
     fun observeDirtyCount(): Flow<Int>
 
@@ -72,6 +83,9 @@ interface EntryDao {
         """,
     )
     suspend fun markPushed(id: String, etag: String?, contentUpdatedAt: Long, statusUpdatedAt: Long)
+
+    @Query("UPDATE entries SET syncedScope = :scope WHERE id = :id")
+    suspend fun markSyncedScope(id: String, scope: String)
 
     @Query("DELETE FROM entries WHERE id = :id")
     suspend fun hardDelete(id: String)

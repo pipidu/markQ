@@ -130,4 +130,27 @@ class SetupViewModel(
             }
         }
     }
+
+    fun saveNicknameOnly() {
+        val s = _state.value
+        if (s.nickname.isBlank()) {
+            _state.update {
+                it.copy(
+                    error = app.getString(R.string.error_nickname_required),
+                    nicknameError = true,
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null, nicknameError = false) }
+            runCatching { repo.saveNickname(s.nickname) }
+                .onFailure { err ->
+                    _state.update { it.copy(busy = false, error = err.message) }
+                }
+                .onSuccess {
+                    _state.update { it.copy(busy = false) }
+                }
+        }
+    }
 }

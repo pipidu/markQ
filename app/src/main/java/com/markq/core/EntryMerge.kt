@@ -32,6 +32,10 @@ data class MarkEntry(
     val longitude: Double? = null,
     val placeName: String? = null,
     val attachments: List<MarkAttachment> = emptyList(),
+    val targetAt: Instant? = null,
+    val showOccurredOnTimetable: Boolean = false,
+    val showTargetOnTimetable: Boolean = false,
+    val scope: String = MarkScope.SHARED,
 ) {
     fun tieBreakKey(): String =
         listOf(
@@ -43,6 +47,10 @@ data class MarkEntry(
             latitude?.toString().orEmpty(),
             longitude?.toString().orEmpty(),
             placeName.orEmpty(),
+            targetAt?.toString().orEmpty(),
+            showOccurredOnTimetable.toString(),
+            showTargetOnTimetable.toString(),
+            MarkScope.normalize(scope),
             completed.toString(),
             deleted.toString(),
             completedBy.orEmpty(),
@@ -77,6 +85,10 @@ object EntryMerge {
             longitude = content.longitude,
             placeName = content.placeName,
             attachments = content.attachments,
+            targetAt = content.targetAt,
+            showOccurredOnTimetable = content.showOccurredOnTimetable,
+            showTargetOnTimetable = content.showTargetOnTimetable,
+            scope = MarkScope.normalize(content.scope),
         )
     }
 

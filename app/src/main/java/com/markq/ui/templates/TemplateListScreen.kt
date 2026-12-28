@@ -193,9 +193,9 @@ private fun TemplateCard(
     val ui = LocalMarkQUiColors.current
     val accent = MarkColor.parseArgb(row.color)?.let { Color(it.toInt()) }
     val container = if (accent != null) {
-        accent.copy(alpha = 0.22f).compositeOver(Color.White)
+        accent.copy(alpha = 0.22f).compositeOver(MaterialTheme.colorScheme.surface)
     } else {
-        Color.White
+        MaterialTheme.colorScheme.surface
     }
     val title = row.name.ifBlank { row.text }.ifBlank { stringResource(R.string.unnamed_template) }
     val tags = remember(row.tags) { MarkTags.decode(row.tags) }

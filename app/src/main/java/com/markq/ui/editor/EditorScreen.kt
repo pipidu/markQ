@@ -85,6 +85,7 @@ fun EditorScreen(
     templateId: String? = null,
     openCamera: Boolean = false,
     openSave: Boolean = false,
+    initialScope: String? = null,
     onDone: () -> Unit,
     onSavedFromLink: (String) -> Unit = {},
     vm: EditorViewModel = appViewModel(),
@@ -93,13 +94,15 @@ fun EditorScreen(
     val context = LocalContext.current
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
+    var showTargetDate by remember { mutableStateOf(false) }
+    var showTargetTime by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<DraftAttachment?>(null) }
     var pendingCapturePath by remember { mutableStateOf<String?>(null) }
     var mapsTarget by remember { mutableStateOf<MapsNavTarget?>(null) }
     var cameraLinkStarted by remember { mutableStateOf(false) }
     var saveLinkStarted by remember { mutableStateOf(false) }
 
-    LaunchedEffect(entryId, templateId) { vm.load(entryId, templateId) }
+    LaunchedEffect(entryId, templateId, initialScope) { vm.load(entryId, templateId, initialScope) }
 
     LaunchedEffect(state.loaded) {
         if (state.loaded) vm.prepareLocation(context)
@@ -214,6 +217,30 @@ fun EditorScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
+            Text(stringResource(R.string.scope_label), style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.FilterChip(
+                    selected = state.scope == com.markq.core.MarkScope.SHARED,
+                    onClick = { vm.setScope(com.markq.core.MarkScope.SHARED) },
+                    label = { Text(stringResource(R.string.scope_shared)) },
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = state.scope == com.markq.core.MarkScope.INDEPENDENT,
+                    onClick = { vm.setScope(com.markq.core.MarkScope.INDEPENDENT) },
+                    label = { Text(stringResource(R.string.scope_independent)) },
+                )
+            }
+            Text(
+                if (state.scope == com.markq.core.MarkScope.INDEPENDENT) {
+                    stringResource(R.string.scope_independent_hint)
+                } else {
+                    stringResource(R.string.scope_shared_hint)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = state.text,
                 onValueChange = vm::setText,
@@ -296,6 +323,47 @@ fun EditorScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { showDate = true }) { Text(stringResource(R.string.change_date)) }
                 OutlinedButton(onClick = { showTime = true }) { Text(stringResource(R.string.change_time)) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = state.showOccurredOnTimetable,
+                    onCheckedChange = vm::setShowOccurredOnTimetable,
+                )
+                Text(
+                    stringResource(R.string.show_mark_time_on_timetable),
+                    modifier = Modifier.clickable { vm.setShowOccurredOnTimetable(!state.showOccurredOnTimetable) },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = state.targetEnabled,
+                    onCheckedChange = vm::setTargetEnabled,
+                )
+                Text(
+                    stringResource(R.string.target_time),
+                    modifier = Modifier.clickable { vm.setTargetEnabled(!state.targetEnabled) },
+                )
+            }
+            if (state.targetEnabled) {
+                val targetLabel = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
+                    .withLocale(LocaleHelper.appLocale)
+                    .format(state.targetDate.atTime(state.targetTime))
+                Text(targetLabel, style = MaterialTheme.typography.bodyLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { showTargetDate = true }) { Text(stringResource(R.string.change_date)) }
+                    OutlinedButton(onClick = { showTargetTime = true }) { Text(stringResource(R.string.change_time)) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = state.showTargetOnTimetable,
+                        onCheckedChange = vm::setShowTargetOnTimetable,
+                    )
+                    Text(
+                        stringResource(R.string.show_target_time_on_timetable),
+                        modifier = Modifier.clickable { vm.setShowTargetOnTimetable(!state.showTargetOnTimetable) },
+                    )
+                }
             }
             Spacer(Modifier.height(12.dp))
             Row(
@@ -465,6 +533,45 @@ fun EditorScreen(
                 }) { Text(stringResource(R.string.ok)) }
             },
             dismissButton = { TextButton(onClick = { showTime = false }) { Text(stringResource(R.string.cancel)) } },
+            text = { TimePicker(state = picker) },
+        )
+    }
+
+    if (showTargetDate) {
+        val picker = rememberDatePickerState(
+            initialSelectedDateMillis = state.targetDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showTargetDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    picker.selectedDateMillis?.let { millis ->
+                        vm.setTargetDate(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate())
+                    }
+                    showTargetDate = false
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = { TextButton(onClick = { showTargetDate = false }) { Text(stringResource(R.string.cancel)) } },
+        ) {
+            DatePicker(state = picker)
+        }
+    }
+
+    if (showTargetTime) {
+        val picker = rememberTimePickerState(
+            initialHour = state.targetTime.hour,
+            initialMinute = state.targetTime.minute,
+            is24Hour = true,
+        )
+        AlertDialog(
+            onDismissRequest = { showTargetTime = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.setTargetTime(java.time.LocalTime.of(picker.hour, picker.minute))
+                    showTargetTime = false
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = { TextButton(onClick = { showTargetTime = false }) { Text(stringResource(R.string.cancel)) } },
             text = { TimePicker(state = picker) },
         )
     }

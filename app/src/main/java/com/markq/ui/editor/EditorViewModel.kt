@@ -60,6 +60,12 @@ data class EditorUiState(
     val error: String? = null,
     val saved: Boolean = false,
     val loaded: Boolean = false,
+    val scope: String = com.markq.core.MarkScope.SHARED,
+    val targetEnabled: Boolean = false,
+    val targetDate: LocalDate = LocalDate.now(),
+    val targetTime: LocalTime = LocalTime.now(),
+    val showOccurredOnTimetable: Boolean = false,
+    val showTargetOnTimetable: Boolean = false,
 )
 
 class EditorViewModel(
@@ -69,7 +75,7 @@ class EditorViewModel(
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
 
-    fun load(entryId: String?, templateId: String? = null) {
+    fun load(entryId: String?, templateId: String? = null, initialScope: String? = null) {
         if (_state.value.loaded) return
         if (!entryId.isNullOrBlank()) {
             viewModelScope.launch { loadEntry(entryId) }
@@ -79,7 +85,12 @@ class EditorViewModel(
             viewModelScope.launch { loadTemplate(templateId) }
             return
         }
-        _state.update { it.copy(loaded = true) }
+        _state.update {
+            it.copy(
+                loaded = true,
+                scope = com.markq.core.MarkScope.normalize(initialScope),
+            )
+        }
     }
 
     private suspend fun loadEntry(entryId: String) {
@@ -115,6 +126,16 @@ class EditorViewModel(
                     latitude = row.entry.latitude,
                     longitude = row.entry.longitude,
                     placeName = row.entry.placeName,
+                    scope = com.markq.core.MarkScope.normalize(row.entry.scope),
+                    targetEnabled = row.entry.targetAt != null,
+                    targetDate = row.entry.targetAt?.let {
+                        Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+                    } ?: zone.toLocalDate(),
+                    targetTime = row.entry.targetAt?.let {
+                        Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime()
+                    } ?: zone.toLocalTime(),
+                    showOccurredOnTimetable = row.entry.showOccurredOnTimetable,
+                    showTargetOnTimetable = row.entry.showTargetOnTimetable,
                     loaded = true,
                 )
             }
@@ -156,6 +177,14 @@ class EditorViewModel(
     }
 
     fun setCompressImages(value: Boolean) = _state.update { it.copy(compressImages = value) }
+    fun setScope(value: String) = _state.update { it.copy(scope = com.markq.core.MarkScope.normalize(value)) }
+    fun setTargetEnabled(value: Boolean) = _state.update {
+        it.copy(targetEnabled = value, showTargetOnTimetable = if (value) it.showTargetOnTimetable else false)
+    }
+    fun setTargetDate(value: LocalDate) = _state.update { it.copy(targetDate = value) }
+    fun setTargetTime(value: LocalTime) = _state.update { it.copy(targetTime = value) }
+    fun setShowOccurredOnTimetable(value: Boolean) = _state.update { it.copy(showOccurredOnTimetable = value) }
+    fun setShowTargetOnTimetable(value: Boolean) = _state.update { it.copy(showTargetOnTimetable = value) }
 
     fun setIncludeLocation(context: Context, value: Boolean) {
         _state.update { it.copy(includeLocation = value, needLocationPermission = false) }
@@ -310,6 +339,11 @@ class EditorViewModel(
         val s = snapshot ?: return
         viewModelScope.launch(Dispatchers.IO) {
             val occurred = s.date.atTime(s.time).atZone(ZoneId.systemDefault()).toInstant()
+            val target = if (s.targetEnabled) {
+                s.targetDate.atTime(s.targetTime).atZone(ZoneId.systemDefault()).toInstant()
+            } else {
+                null
+            }
             runCatching {
                 val compress = s.compressImages
                 fun pending(att: DraftAttachment) = MarkRepository.PendingAttachment(
@@ -341,6 +375,10 @@ class EditorViewModel(
                         latitude = lat,
                         longitude = lng,
                         placeName = place,
+                        targetAt = target,
+                        showOccurredOnTimetable = s.showOccurredOnTimetable,
+                        showTargetOnTimetable = s.showTargetOnTimetable,
+                        scope = s.scope,
                     )
                 } else {
                     repo.update(
@@ -354,6 +392,10 @@ class EditorViewModel(
                         latitude = lat,
                         longitude = lng,
                         placeName = place,
+                        targetAt = target,
+                        showOccurredOnTimetable = s.showOccurredOnTimetable,
+                        showTargetOnTimetable = s.showTargetOnTimetable,
+                        scope = s.scope,
                     )
                     id
                 }
