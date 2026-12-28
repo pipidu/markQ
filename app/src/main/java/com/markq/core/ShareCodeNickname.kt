@@ -6,12 +6,12 @@ object ShareCodeNickname {
         return if (local.isNotEmpty()) local else incoming.trim()
     }
 
-    fun firstExisting(vararg candidates: String): String {
-        for (candidate in candidates) {
-            val value = candidate.trim()
-            if (value.isNotEmpty()) return value
+    fun nicknameForShareJoin(existing: String, incoming: String, migrationMode: Boolean): String {
+        return if (skipOccupancyCheck(migrationMode)) {
+            incoming.trim().ifBlank { existing.trim() }
+        } else {
+            keepExisting(existing, incoming)
         }
-        return ""
     }
 
     fun skipOccupancyCheck(migrationMode: Boolean): Boolean = migrationMode

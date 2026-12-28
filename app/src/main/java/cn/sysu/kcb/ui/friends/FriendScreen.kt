@@ -90,9 +90,6 @@ import kotlin.math.max
 @Composable
 fun FriendScreen(viewModel: AppViewModel, onSetupSync: () -> Unit) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val markqSettings by com.markq.MarkQRuntime.container.repository.settingsFlow.collectAsStateWithLifecycle(
-        com.markq.data.local.AppSettings(),
-    )
     val webdavBusy by viewModel.webdavBusy.collectAsStateWithLifecycle()
     val nickError by viewModel.webdavNicknameError.collectAsStateWithLifecycle()
     val friends by KcbApp.instance.container.friends.observe().collectAsStateWithLifecycle(emptyList())
@@ -236,10 +233,8 @@ fun FriendScreen(viewModel: AppViewModel, onSetupSync: () -> Unit) {
         JoinWebDavShareDialog(
             busy = webdavBusy,
             nicknameError = nickError,
-            existingNickname = com.markq.core.ShareCodeNickname.firstExisting(
-                settings.webdavNickname,
-                markqSettings.nickname,
-            ),
+            existingNickname = settings.webdavNickname,
+            migrationMode = settings.webdavMigrationMode,
             onJoin = { code, nick ->
                 viewModel.joinWebDavShareCode(code, nick) { ok ->
                     if (ok) joinOpen = false

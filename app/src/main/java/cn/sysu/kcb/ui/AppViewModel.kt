@@ -651,18 +651,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val ok = runCatching {
             val (url, user, password) = WebDavShareCode.decode(code)
             val snap = container.settings.snapshot()
-            val markqNickname = runCatching {
-                com.markq.MarkQRuntime.container.repository.currentSettings().nickname
-            }.getOrDefault("")
-            val kept = com.markq.core.ShareCodeNickname.keepExisting(
-                com.markq.core.ShareCodeNickname.firstExisting(snap.webdavNickname, markqNickname),
+            val kept = com.markq.core.ShareCodeNickname.nicknameForShareJoin(
+                snap.webdavNickname,
                 nickname,
+                snap.webdavMigrationMode,
             )
             if (kept.isBlank()) {
                 throw ImportFailedException("请填写昵称")
             }
-            container.settings.setWebDavMigrationMode(true)
-            persistWebDav(url, user, password, kept, autoSync = true, skipNicknameCheck = true)
+            persistWebDav(url, user, password, kept, autoSync = true)
             container.webdav.syncFriends()
         }
             .onSuccess { message.value = it }
@@ -775,7 +772,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         password: String,
         nickname: String,
         autoSync: Boolean,
-        skipNicknameCheck: Boolean = false,
     ) {
         webdavNicknameError.value = null
         val raw = url.trim().ifBlank { WebDavClient.DEFAULT_NUTSTORE_FILE_URL }
@@ -784,7 +780,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (value.isBlank()) "" else WebDavClient.sanitizeNickname(value)
         }
         val snapBefore = container.settings.snapshot()
-        if (!skipNicknameCheck &&
+        if (!snapBefore.webdavMigrationMode &&
             nick.isNotBlank() &&
             !WebDavSyncService.ownsNickname(nick, snapBefore.webdavNickname, snapBefore.webdavLastUploadedNickname)
         ) {
@@ -811,6 +807,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         container.settings.setWebDavWifiOnly(enabled)
         val snap = container.settings.snapshot()
         WebDavSyncWorker.schedule(getApplication(), snap.webdavAutoSync, enabled)
+    }
+
+    fun setWebDavMigrationMode(enabled: Boolean) = viewModelScope.launch {
+        container.settings.setWebDavMigrationMode(enabled)
+        if (enabled) webdavNicknameError.value = null
     }
 
     fun prepareFreshLogin() {

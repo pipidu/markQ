@@ -48,9 +48,6 @@ import cn.sysu.kcb.ui.theme.KcbTopBar
 @Composable
 fun WebDavScreen(viewModel: AppViewModel, onBack: () -> Unit) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val markqSettings by com.markq.MarkQRuntime.container.repository.settingsFlow.collectAsStateWithLifecycle(
-        com.markq.data.local.AppSettings(),
-    )
     val importing by viewModel.importing.collectAsStateWithLifecycle()
     val webdavBusy by viewModel.webdavBusy.collectAsStateWithLifecycle()
     val webdavHasPassword by viewModel.webdavHasPassword.collectAsStateWithLifecycle()
@@ -174,6 +171,16 @@ fun WebDavScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                     )
                 },
             )
+            ListItem(
+                headlineContent = { Text("迁移模式") },
+                supportingContent = { Text("手动开启后，可以把课程表昵称改成网盘里已有的昵称，不会因同名文件拦截。MarkQ 昵称不受影响。") },
+                trailingContent = {
+                    Switch(
+                        checked = settings.webdavMigrationMode,
+                        onCheckedChange = { viewModel.setWebDavMigrationMode(it) },
+                    )
+                },
+            )
             Text(
                 webdavSyncHint(settings.webdavLastSyncAt, settings.webdavLastMessage),
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
@@ -230,10 +237,8 @@ fun WebDavScreen(viewModel: AppViewModel, onBack: () -> Unit) {
         JoinWebDavShareDialog(
             busy = webdavBusy,
             nicknameError = nickError,
-            existingNickname = com.markq.core.ShareCodeNickname.firstExisting(
-                settings.webdavNickname,
-                markqSettings.nickname,
-            ),
+            existingNickname = settings.webdavNickname,
+            migrationMode = settings.webdavMigrationMode,
             onJoin = { code, nick ->
                 viewModel.joinWebDavShareCode(code, nick) { ok ->
                     if (ok) joinOpen = false
@@ -293,23 +298,26 @@ internal fun JoinWebDavShareDialog(
     busy: Boolean,
     nicknameError: String? = null,
     existingNickname: String = "",
+    migrationMode: Boolean = false,
     onJoin: (code: String, nickname: String) -> Unit,
     onNickChange: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
+    val lockedNickname = !migrationMode && existingNickname.trim().isNotEmpty()
     var code by remember { mutableStateOf("") }
-    var nick by remember { mutableStateOf("") }
-    val keptNickname = existingNickname.trim()
+    var nick by remember(existingNickname, migrationMode) { mutableStateOf(existingNickname) }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("用分享码加入") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    if (keptNickname.isNotBlank()) {
-                        "粘贴分享码即可加入。本机已有昵称「$keptNickname」，不会被覆盖。迁移模式不会因远端已有同名文件而拦截。"
+                    if (lockedNickname) {
+                        "粘贴分享码即可加入。迁移模式关闭时保留本机课程表昵称「${existingNickname.trim()}」，不会改 MarkQ 昵称。若要改成网盘里已有的昵称，先在 WebDAV 页打开迁移模式。"
+                    } else if (migrationMode) {
+                        "迁移模式已开启。填写课程表昵称即可，即使网盘里已有同名文件也会写入。不会改 MarkQ 昵称。"
                     } else {
-                        "粘贴好友给的分享码，再填你自己的昵称。本机还没有昵称时需要先填写。不要叫 sysukcb。"
+                        "粘贴分享码，并填写课程表昵称。本机还没有课程表昵称，保存前会检查这个昵称是否已被占用。不会改 MarkQ 昵称。"
                     },
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                 )
@@ -320,30 +328,29 @@ internal fun JoinWebDavShareDialog(
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (keptNickname.isBlank()) {
-                    OutlinedTextField(
-                        value = nick,
-                        onValueChange = {
-                            nick = it
-                            onNickChange()
-                        },
-                        label = { Text("我的昵称") },
-                        supportingText = if (nicknameError != null) {
-                            { Text(nicknameError) }
-                        } else {
-                            null
-                        },
-                        isError = nicknameError != null,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                OutlinedTextField(
+                    value = nick,
+                    onValueChange = {
+                        nick = it
+                        onNickChange()
+                    },
+                    label = { Text("课程表昵称") },
+                    supportingText = if (nicknameError != null) {
+                        { Text(nicknameError) }
+                    } else {
+                        null
+                    },
+                    isError = nicknameError != null,
+                    readOnly = lockedNickname,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onJoin(code, if (keptNickname.isNotBlank()) keptNickname else nick) },
-                enabled = !busy && code.isNotBlank() && (keptNickname.isNotBlank() || nick.isNotBlank()),
+                onClick = { onJoin(code, nick) },
+                enabled = !busy && code.isNotBlank() && nick.isNotBlank(),
             ) { Text(if (busy) "加入中…" else "加入") }
         },
         dismissButton = {

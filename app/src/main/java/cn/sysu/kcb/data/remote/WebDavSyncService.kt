@@ -167,9 +167,6 @@ class WebDavSyncService(
         ).toString()
         client.upload(url, creds.user, creds.password, body)
         settings.setWebDavLastUploadedNickname(creds.nickname)
-        if (settings.snapshot().webdavMigrationMode) {
-            settings.setWebDavMigrationMode(false)
-        }
     }
 
     private suspend fun removeStaleNicknameFiles(creds: Creds) {

@@ -613,6 +613,19 @@ fun MeScreen(
                     onOpenBattery = { openBatteryOptimizationSettings(context) },
                 )
             }
+            Text(
+                "MarkQ",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            )
+            Text(
+                "标记设置单独存放，不会改课程表的 WebDAV。外观跟随上面的课程表主题。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            MarkQSettingsContent()
             ListItem(
                 headlineContent = { Text("关于") },
                 supportingContent = {
@@ -632,19 +645,6 @@ fun MeScreen(
                 },
                 modifier = Modifier.clickable { onAbout() },
             )
-            Text(
-                "MarkQ",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-            )
-            Text(
-                "标记设置单独存放，不会改课程表的 WebDAV。外观跟随上面的课程表主题。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-            MarkQSettingsContent()
         }
     }
     if (showColor) {

@@ -67,22 +67,37 @@ class ShareCodeNicknameTest {
     }
 
     @Test
-    fun firstExistingPrefersEarlierLocalName() {
-        assertEquals(
-            "课表昵称",
-            com.markq.core.ShareCodeNickname.firstExisting("课表昵称", "MarkQ昵称"),
-        )
-        assertEquals(
-            "MarkQ昵称",
-            com.markq.core.ShareCodeNickname.firstExisting("", "MarkQ昵称"),
-        )
-        assertEquals("", com.markq.core.ShareCodeNickname.firstExisting("", " "))
+    fun markqAndKcbNicknamesStayIndependent() {
+        assertEquals("MarkQ昵称", com.markq.core.ShareCodeNickname.keepExisting("MarkQ昵称", "课表昵称"))
+        assertEquals("课表昵称", com.markq.core.ShareCodeNickname.keepExisting("课表昵称", "MarkQ昵称"))
+        assertEquals("MarkQ昵称", com.markq.core.ShareCodeNickname.keepExisting("MarkQ昵称", ""))
+        assertEquals("课表昵称", com.markq.core.ShareCodeNickname.keepExisting("课表昵称", ""))
     }
 
     @Test
     fun migrationModeSkipsOccupancyCheck() {
         assertTrue(com.markq.core.ShareCodeNickname.skipOccupancyCheck(true))
         assertFalse(com.markq.core.ShareCodeNickname.skipOccupancyCheck(false))
+    }
+
+    @Test
+    fun shareJoinKeepsLocalNicknameUntilMigrationMode() {
+        assertEquals(
+            "本机课表昵称",
+            com.markq.core.ShareCodeNickname.nicknameForShareJoin("本机课表昵称", "远端已有昵称", false),
+        )
+        assertEquals(
+            "新昵称",
+            com.markq.core.ShareCodeNickname.nicknameForShareJoin("", "新昵称", false),
+        )
+        assertEquals(
+            "远端已有昵称",
+            com.markq.core.ShareCodeNickname.nicknameForShareJoin("本机课表昵称", "远端已有昵称", true),
+        )
+        assertEquals(
+            "本机课表昵称",
+            com.markq.core.ShareCodeNickname.nicknameForShareJoin("本机课表昵称", "  ", true),
+        )
     }
 }
 
