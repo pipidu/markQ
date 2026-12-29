@@ -100,6 +100,7 @@ fun MeScreen(
     onLogin: () -> Unit,
     onAbout: () -> Unit,
     onWebDav: () -> Unit,
+    onPeople: () -> Unit,
     showAboutUpdateBadge: Boolean = false,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -179,12 +180,6 @@ fun MeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            Text(
-                "课程表",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-            )
             ExpandableCard(
                 title = "账号",
                 summary = accountSummary(settings, sessionStatus, checkingSession),
@@ -221,10 +216,6 @@ fun MeScreen(
                 onToggle = { dataOpen = !dataOpen },
             ) {
                 SectionLabel("教务")
-                Text(
-                    "选中学期只导入课表页当前学年；全部导入会覆盖前后各 8 个学期。",
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
                         onClick = { viewModel.importFromJwxt() },
@@ -244,7 +235,7 @@ fun MeScreen(
                 SectionLabel("文件")
                 ListItem(
                     headlineContent = { Text("导出课表") },
-                    supportingContent = { Text("生成 JSON，分享给同学用本 App 导入") },
+                    supportingContent = { Text("JSON") },
                     trailingContent = {
                         OutlinedButton(
                             onClick = { viewModel.exportSemester(settings.selectedSemester) },
@@ -254,7 +245,7 @@ fun MeScreen(
                 )
                 ListItem(
                     headlineContent = { Text("从文件导入") },
-                    supportingContent = { Text("本 App 或旧课程表D 导出的 JSON。课程表D 不能覆盖安装到 MarkQ，需先导出再导入。") },
+                    supportingContent = { Text("JSON") },
                     trailingContent = {
                         OutlinedButton(onClick = { filePicker.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
                             Text("选择")
@@ -263,7 +254,7 @@ fun MeScreen(
                 )
                 ListItem(
                     headlineContent = { Text("从 WakeUp 导入") },
-                    supportingContent = { Text("备份或 CSV，导入到当前学期，考试保留") },
+                    supportingContent = { Text("备份或 CSV") },
                     trailingContent = {
                         OutlinedButton(
                             onClick = { wakeupPicker.launch(arrayOf("application/json", "text/plain", "*/*")) },
@@ -275,11 +266,28 @@ fun MeScreen(
                     Text("清空本地数据", color = MaterialTheme.colorScheme.error)
                 }
             }
+            Text(
+                "WebDAV",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            )
             NavCard(
-                title = "WebDAV",
-                summary = if (settings.webdavUrl.isBlank()) "用坚果云和好友互看课表"
+                title = "课程表",
+                summary = if (settings.webdavUrl.isBlank()) "未配置"
                 else webdavSyncHint(settings.webdavLastSyncAt, settings.webdavLastMessage),
                 onClick = onWebDav,
+            )
+            MarkQSettingsContent(
+                parts = setOf(
+                    com.markq.ui.settings.MarkQSettingsPart.SharedWebDav,
+                    com.markq.ui.settings.MarkQSettingsPart.PrivateWebDav,
+                ),
+            )
+            NavCard(
+                title = "人员管理",
+                summary = "删除某个昵称的数据",
+                onClick = onPeople,
             )
             ExpandableCard(
                 title = "外观",
@@ -391,7 +399,7 @@ fun MeScreen(
             ) {
                 ListItem(
                     headlineContent = { Text("课间加粗分隔线") },
-                    supportingContent = { Text("两节课间隔达到设定时间时，中间的线加粗；第一节和最后一节旁边不加粗") },
+                    supportingContent = null,
                     trailingContent = {
                         Switch(
                             checked = settings.gapDividerEnabled,
@@ -431,7 +439,7 @@ fun MeScreen(
                 )
                 HighlightSwitchBlock(
                     title = "今天列高亮",
-                    subtitle = "当前周标出今天那一列",
+                    subtitle = "",
                     enabled = settings.todayHighlightEnabled,
                     onEnabled = { viewModel.setTodayHighlightEnabled(it) },
                     color = settings.todayHighlightColor,
@@ -445,7 +453,7 @@ fun MeScreen(
                 )
                 if (settings.todayHighlightEnabled) HighlightSwitchBlock(
                     title = "当前节次行高亮",
-                    subtitle = "标出正在上课的那一行；课间画在两节中间",
+                    subtitle = "",
                     enabled = settings.periodHighlightEnabled,
                     onEnabled = { viewModel.setPeriodHighlightEnabled(it) },
                     color = settings.periodHighlightColor,
@@ -467,7 +475,7 @@ fun MeScreen(
                 )
                 HighlightSwitchBlock(
                     title = "今天列高亮",
-                    subtitle = "好友课表里标出今天那一列",
+                    subtitle = "",
                     enabled = settings.friendTodayHighlightEnabled,
                     onEnabled = { viewModel.setFriendTodayHighlightEnabled(it) },
                     color = settings.friendTodayHighlightColor,
@@ -481,7 +489,7 @@ fun MeScreen(
                 )
                 if (settings.friendTodayHighlightEnabled) HighlightSwitchBlock(
                     title = "当前节次行高亮",
-                    subtitle = "好友课表里标出正在上课的那一行",
+                    subtitle = "",
                     enabled = settings.friendPeriodHighlightEnabled,
                     onEnabled = { viewModel.setFriendPeriodHighlightEnabled(it) },
                     color = settings.friendPeriodHighlightColor,
@@ -526,15 +534,6 @@ fun MeScreen(
                         ) { Text(label) }
                     }
                 }
-                Text(
-                    if (settings.reminderStyle == SettingsRepository.REMINDER_STYLE_ALARM)
-                        "闹钟通知会占用系统闹钟，锁屏和后台更不容易被关掉。"
-                    else
-                        "推送通知是普通消息提醒，不占用系统闹钟。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                )
                 ListItem(
                     headlineContent = { Text("上课提醒") },
                     trailingContent = {
@@ -613,19 +612,12 @@ fun MeScreen(
                     onOpenBattery = { openBatteryOptimizationSettings(context) },
                 )
             }
-            Text(
-                "MarkQ",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            MarkQSettingsContent(
+                parts = setOf(
+                    com.markq.ui.settings.MarkQSettingsPart.Backup,
+                    com.markq.ui.settings.MarkQSettingsPart.Other,
+                ),
             )
-            Text(
-                "标记设置单独存放，不会改课程表的 WebDAV。外观跟随上面的课程表主题。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-            MarkQSettingsContent()
             ListItem(
                 headlineContent = { Text("关于") },
                 supportingContent = {
@@ -804,7 +796,7 @@ private fun HighlightSwitchBlock(
 ) {
     ListItem(
         headlineContent = { Text(title) },
-        supportingContent = { Text(subtitle) },
+        supportingContent = if (subtitle.isBlank()) null else ({ Text(subtitle) }),
         trailingContent = {
             Switch(checked = enabled, onCheckedChange = onEnabled)
         },

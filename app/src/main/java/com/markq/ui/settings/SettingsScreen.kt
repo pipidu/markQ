@@ -75,9 +75,12 @@ fun SettingsScreen(
     }
 }
 
+enum class MarkQSettingsPart { SharedWebDav, PrivateWebDav, Backup, Other }
+
 @Composable
 fun MarkQSettingsContent(
     vm: SettingsViewModel = appViewModel(),
+    parts: Set<MarkQSettingsPart> = MarkQSettingsPart.entries.toSet(),
 ) {
     val form by vm.form.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -100,7 +103,7 @@ fun MarkQSettingsContent(
         stringResource(R.string.export_backup)
     }
 
-    ExpandableCard(
+    if (MarkQSettingsPart.SharedWebDav in parts) ExpandableCard(
         title = stringResource(R.string.settings_group_shared),
         summary = sharedSummary,
         expanded = sharedOpen,
@@ -111,18 +114,12 @@ fun MarkQSettingsContent(
             onValueChange = vm::setNickname,
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.nickname)) },
-            supportingText = { Text(stringResource(R.string.nickname_required_hint)) },
             isError = form.nicknameError,
             singleLine = true,
         )
         OutlinedButton(onClick = vm::saveNicknameOnly, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.save_nickname))
         }
-        Text(
-            stringResource(R.string.nutstore_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         OutlinedTextField(
             value = form.url,
             onValueChange = vm::setUrl,
@@ -135,7 +132,6 @@ fun MarkQSettingsContent(
             onValueChange = vm::setRemoteDir,
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.remote_dir)) },
-            supportingText = { Text(stringResource(R.string.remote_dir_hint)) },
             singleLine = true,
         )
         OutlinedTextField(
@@ -160,14 +156,11 @@ fun MarkQSettingsContent(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(stringResource(R.string.background_sync), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.background_sync_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                stringResource(R.string.background_sync),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f).padding(end = 12.dp),
+            )
             Switch(
                 checked = settings.backgroundSync,
                 onCheckedChange = vm::setBackgroundSync,
@@ -175,23 +168,17 @@ fun MarkQSettingsContent(
         }
     }
 
-    ExpandableCard(
+    if (MarkQSettingsPart.PrivateWebDav in parts) ExpandableCard(
         title = stringResource(R.string.settings_group_private),
         summary = privateSummary,
         expanded = privateOpen,
         onToggle = { privateOpen = !privateOpen },
     ) {
-        Text(
-            stringResource(R.string.private_backup_hint, MarkPrivateDav.DEFAULT_DIR),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         OutlinedTextField(
             value = form.privateUrl,
             onValueChange = vm::setPrivateUrl,
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.private_webdav_url)) },
-            supportingText = { Text(stringResource(R.string.private_webdav_url_hint)) },
             singleLine = true,
         )
         OutlinedTextField(
@@ -199,7 +186,7 @@ fun MarkQSettingsContent(
             onValueChange = vm::setPrivateDir,
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.private_dir)) },
-            supportingText = { Text(stringResource(R.string.private_dir_hint, MarkPrivateDav.DEFAULT_DIR)) },
+            placeholder = { Text(MarkPrivateDav.DEFAULT_DIR) },
             singleLine = true,
         )
         OutlinedTextField(
@@ -222,7 +209,7 @@ fun MarkQSettingsContent(
         }
     }
 
-    ExpandableCard(
+    if (MarkQSettingsPart.Backup in parts) ExpandableCard(
         title = stringResource(R.string.settings_group_backup),
         summary = backupSummary,
         expanded = backupOpen,
@@ -241,11 +228,6 @@ fun MarkQSettingsContent(
                 },
             )
         }
-        Text(
-            stringResource(R.string.import_backup_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         OutlinedButton(
             onClick = { importBackup.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
             enabled = !form.busy && !form.importing,
@@ -269,11 +251,6 @@ fun MarkQSettingsContent(
             onClick = { clipboard.setText(AnnotatedString(form.shareCode)) },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.copy_share_code)) }
-        Text(
-            stringResource(R.string.share_code_keep_nickname),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         OutlinedTextField(
             value = form.shareCodeDraft,
             onValueChange = vm::setShareCodeDraft,
@@ -287,17 +264,12 @@ fun MarkQSettingsContent(
         ) { Text(stringResource(R.string.apply_share_code)) }
     }
 
-    ExpandableCard(
+    if (MarkQSettingsPart.Other in parts) ExpandableCard(
         title = stringResource(R.string.settings_group_other),
         summary = stringResource(R.string.link_base_url),
         expanded = otherOpen,
         onToggle = { otherOpen = !otherOpen },
     ) {
-        Text(
-            stringResource(R.string.link_base_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         OutlinedTextField(
             value = form.linkBaseUrl,
             onValueChange = vm::setLinkBaseUrl,

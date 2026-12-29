@@ -260,6 +260,49 @@ class MarkRepository(
         sync.sync()
     }
 
+    suspend fun listActiveEntries(): List<EntryWithAttachments> = db.entries().listActive()
+
+    suspend fun listActiveTemplates(): List<TemplateEntity> = db.templates().listActive()
+
+    suspend fun deleteCreatedBy(nickname: String): Int {
+        val target = nickname.trim()
+        if (target.isEmpty()) return 0
+        val cfg = settings.current()
+        requireNickname(cfg.nickname)
+        val now = Instant.now()
+        var removed = 0
+        for (row in db.entries().listActive()) {
+            if (!row.entry.createdBy.equals(target, ignoreCase = true)) continue
+            val model = row.toModel().copy(
+                deleted = true,
+                deletedBy = cfg.nickname,
+                deletedAt = now,
+                statusUpdatedAt = now,
+                updatedBy = cfg.nickname,
+            )
+            db.entries().upsert(model.toEntity(dirty = true, remoteEtag = row.entry.remoteEtag, syncedScope = row.entry.syncedScope))
+            unlinkLocalAttachments(row)
+            removed++
+        }
+        for (row in db.templates().listActive()) {
+            if (!row.createdBy.equals(target, ignoreCase = true)) continue
+            val model = row.toModel().copy(
+                deleted = true,
+                deletedBy = cfg.nickname,
+                deletedAt = now,
+                statusUpdatedAt = now,
+                updatedBy = cfg.nickname,
+            )
+            db.templates().upsert(model.toEntity(dirty = true, remoteEtag = row.remoteEtag))
+            removed++
+        }
+        if (removed > 0) {
+            sync.refreshPending()
+            sync.sync()
+        }
+        return removed
+    }
+
     suspend fun delete(id: String) {
         val row = db.entries().get(id) ?: return
         val cfg = settings.current()

@@ -231,15 +231,6 @@ fun EditorScreen(
                     label = { Text(stringResource(R.string.scope_independent)) },
                 )
             }
-            Text(
-                if (state.scope == com.markq.core.MarkScope.INDEPENDENT) {
-                    stringResource(R.string.scope_independent_hint)
-                } else {
-                    stringResource(R.string.scope_shared_hint)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = state.text,

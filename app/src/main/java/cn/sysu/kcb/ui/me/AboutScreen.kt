@@ -111,11 +111,6 @@ fun AboutScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                Text(
-                    "MarkQ 把课表、考试、好友和团队标记放在同一个应用里。数据默认保存在本机，课表和标记可分别经自己的 WebDAV 同步。检查更新、镜像选项和版本信息都在这一页。",
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(top = 12.dp),
-                )
             }
             ListItem(
                 headlineContent = { Text("检查更新") },
@@ -156,7 +151,6 @@ fun AboutScreen(viewModel: AppViewModel, onBack: () -> Unit) {
             if (hasCosUrl) {
                 ListItem(
                     headlineContent = { Text("对象存储下载") },
-                    supportingContent = { Text("有多吉云地址时经对象存储下载，关了则走 GitHub") },
                     trailingContent = {
                         Switch(
                             checked = settings.updateUseCos,
@@ -168,7 +162,6 @@ fun AboutScreen(viewModel: AppViewModel, onBack: () -> Unit) {
             if (!hasCosUrl || !settings.updateUseCos) {
                 ListItem(
                     headlineContent = { Text("使用镜像 2.0 下载") },
-                    supportingContent = { Text("默认开启。GitHub 安装包经镜像 2.0 下载") },
                     trailingContent = {
                         Switch(
                             checked = settings.updateUseMirror2,
@@ -179,7 +172,6 @@ fun AboutScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                 if (!settings.updateUseMirror2) {
                     ListItem(
                         headlineContent = { Text("GitHub 镜像") },
-                        supportingContent = { Text("镜像 2.0 关闭后，改经原来的镜像下载") },
                         trailingContent = {
                             Switch(
                                 checked = settings.updateUseMirror,
@@ -191,7 +183,6 @@ fun AboutScreen(viewModel: AppViewModel, onBack: () -> Unit) {
             }
             ListItem(
                 headlineContent = { Text("GitHub") },
-                supportingContent = { Text("开源地址") },
                 trailingContent = {
                     Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "在浏览器打开")
                 },

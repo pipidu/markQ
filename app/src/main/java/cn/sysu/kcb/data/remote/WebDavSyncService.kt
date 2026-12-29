@@ -183,6 +183,32 @@ class WebDavSyncService(
         friends.deleteById(WebDavClient.stemOf(filename))
     }
 
+    suspend fun listRemoteNicknames(): List<String> {
+        val creds = requireCreds()
+        val ownBackup = WebDavClient.normalizeFileUrl(creds.url).pathSegments.lastOrNull().orEmpty()
+        return client.listJsonFiles(creds.url, creds.user, creds.password, missingAsEmpty = true)
+            .map { WebDavClient.stemOf(it) }
+            .filter { stem ->
+                stem.isNotBlank() &&
+                    !stem.equals(WebDavClient.RESERVED_STEM, ignoreCase = true) &&
+                    !stem.equals(ownBackup.removeSuffix(".json"), ignoreCase = true)
+            }
+            .distinctBy { it.lowercase() }
+            .sortedBy { it.lowercase() }
+    }
+
+    suspend fun deleteRemoteNickname(nickname: String) {
+        val creds = requireCreds()
+        val nick = WebDavClient.sanitizeNickname(nickname)
+        val filename = WebDavClient.nicknameFilename(nick)
+        val fileUrl = WebDavClient.fileInDirectory(
+            WebDavClient.normalizeFileUrl(creds.url),
+            filename,
+        ).toString()
+        client.delete(fileUrl, creds.user, creds.password)
+        friends.deleteById(WebDavClient.stemOf(filename))
+    }
+
     private suspend fun requireCreds(needNickname: Boolean = false): Creds {
         val snap = settings.snapshot()
         val password = secrets.password()

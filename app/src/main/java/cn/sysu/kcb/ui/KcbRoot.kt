@@ -63,6 +63,7 @@ import cn.sysu.kcb.ui.friends.FriendScreen
 import cn.sysu.kcb.ui.login.LoginScreen
 import cn.sysu.kcb.ui.me.AboutScreen
 import cn.sysu.kcb.ui.me.MeScreen
+import cn.sysu.kcb.ui.me.PeopleScreen
 import cn.sysu.kcb.ui.me.WebDavScreen
 import cn.sysu.kcb.ui.theme.LocalKcbBottomBarHeight
 import cn.sysu.kcb.ui.theme.LocalKcbTopBarHeight
@@ -129,6 +130,7 @@ fun KcbRoot(
                     },
                     onAbout = { nav.navigate("about") },
                     onWebDav = { nav.navigate("webdav") },
+                    onPeople = { nav.navigate("people") },
                     onEdit = { id -> nav.navigate("edit/$id") },
                     onAdd = { day, period, semester ->
                         nav.navigate("add?day=$day&period=$period&semester=$semester")
@@ -140,6 +142,9 @@ fun KcbRoot(
             }
             composable("webdav") {
                 WebDavScreen(viewModel = viewModel, onBack = { nav.popBackStack() })
+            }
+            composable("people") {
+                PeopleScreen(viewModel = viewModel, onBack = { nav.popBackStack() })
             }
             composable("login") {
                 LoginScreen(
@@ -248,6 +253,7 @@ private fun HomeTabs(
     onLogin: () -> Unit,
     onAbout: () -> Unit,
     onWebDav: () -> Unit,
+    onPeople: () -> Unit,
     onEdit: (Long) -> Unit,
     onAdd: (Int, Int, String) -> Unit,
 ) {
@@ -364,6 +370,7 @@ private fun HomeTabs(
                     onLogin = onLogin,
                     onAbout = onAbout,
                     onWebDav = onWebDav,
+                    onPeople = onPeople,
                     showAboutUpdateBadge = hasUpdate && meOpenedForUpdate,
                 )
             }

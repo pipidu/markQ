@@ -42,26 +42,14 @@ fun SetupScreen(vm: SetupViewModel = appViewModel()) {
         verticalArrangement = Arrangement.Top,
     ) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.setup_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Spacer(Modifier.height(16.dp))
         Text(stringResource(R.string.nutstore_label), style = MaterialTheme.typography.titleMedium)
-        Text(
-            stringResource(R.string.nutstore_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Spacer(Modifier.height(24.dp))
         OutlinedTextField(
             value = state.nickname,
             onValueChange = vm::setNickname,
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.nickname)) },
-            supportingText = { Text(stringResource(R.string.nickname_required_hint)) },
             isError = state.nicknameError,
             singleLine = true,
         )
@@ -71,7 +59,6 @@ fun SetupScreen(vm: SetupViewModel = appViewModel()) {
             onValueChange = vm::setShareCode,
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.share_code_optional)) },
-            supportingText = { Text(stringResource(R.string.share_code_hint)) },
         )
         OutlinedButton(
             onClick = vm::applyShareCode,
@@ -93,7 +80,6 @@ fun SetupScreen(vm: SetupViewModel = appViewModel()) {
             onValueChange = vm::setRemoteDir,
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.remote_dir)) },
-            supportingText = { Text(stringResource(R.string.remote_dir_hint)) },
             singleLine = true,
         )
         OutlinedTextField(

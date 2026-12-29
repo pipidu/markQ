@@ -101,6 +101,25 @@ class ShareCodeNicknameTest {
     }
 }
 
+class PeopleIndexTest {
+    @Test
+    fun mergesKcbAndMarkAuthors() {
+        val people = com.markq.core.PeopleIndex.merge(
+            kcbNicknames = listOf("阿强"),
+            markAuthors = listOf("阿强" to "shared", "小美" to "independent", "阿强" to "shared"),
+            templateAuthors = listOf("小美"),
+        )
+        assertEquals(setOf("阿强", "小美"), people.map { it.nickname }.toSet())
+        val qiang = people.single { it.nickname == "阿强" }
+        val mei = people.single { it.nickname == "小美" }
+        assertEquals(true, qiang.kcbTimetable)
+        assertEquals(2, qiang.sharedMarks)
+        assertEquals(1, mei.independentMarks)
+        assertEquals(1, mei.templates)
+        assertTrue(com.markq.core.PeopleIndex.matches("阿强", " 阿强 "))
+    }
+}
+
 class MarkQLinkTest {
     @Test
     fun roundTripTemplateId() {

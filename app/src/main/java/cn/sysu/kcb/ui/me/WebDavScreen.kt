@@ -87,18 +87,6 @@ fun WebDavScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("坚果云（三步）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                "1. 打开坚果云网页 → 账户信息 → 安全选项，关闭微信二次验证\n" +
-                    "2. 第三方应用管理 → 生成「应用密码」，不要用登录密码\n" +
-                    "3. 用户名填邮箱，密码粘贴应用密码；地址可留空，会自动用子文件夹 /dav/sysukcb/",
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-            )
-            Text(
-                "同一网盘账号、不同昵称上传后，会在「好友」里互看课表。也可以导出分享码发给好友，对方只需填分享码和自己的昵称。Nextcloud / 群晖把完整文件地址填进「地址」即可。",
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                style = MaterialTheme.typography.bodySmall,
-            )
             OutlinedTextField(
                 value = davUrl,
                 onValueChange = { davUrl = it },
@@ -132,25 +120,13 @@ fun WebDavScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                     viewModel.clearWebDavNicknameError()
                 },
                 label = { Text("昵称") },
-                placeholder = { Text("用来区分课表，不要叫 sysukcb") },
-                supportingText = {
-                    Text(nickError ?: "不要和网盘里已有的昵称重复")
-                },
+                supportingText = nickError?.let { error -> { Text(error) } },
                 isError = nickError != null,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             ListItem(
                 headlineContent = { Text("自动同步") },
-                supportingContent = {
-                    Text(
-                        if (settings.webdavWifiOnly) {
-                            "连上 Wi‑Fi 后约每小时上传自己的课表，并拉取其他昵称"
-                        } else {
-                            "连网后约每小时上传自己的课表，并拉取其他昵称"
-                        },
-                    )
-                },
                 trailingContent = {
                     Switch(
                         checked = davAuto,
@@ -163,7 +139,6 @@ fun WebDavScreen(viewModel: AppViewModel, onBack: () -> Unit) {
             )
             ListItem(
                 headlineContent = { Text("仅 Wi‑Fi 自动同步") },
-                supportingContent = { Text("用流量时不自动同步；手动上传、下载和刷新好友仍可用") },
                 trailingContent = {
                     Switch(
                         checked = settings.webdavWifiOnly,
@@ -173,7 +148,6 @@ fun WebDavScreen(viewModel: AppViewModel, onBack: () -> Unit) {
             )
             ListItem(
                 headlineContent = { Text("迁移模式") },
-                supportingContent = { Text("手动开启后，可以把课程表昵称改成网盘里已有的昵称，不会因同名文件拦截。MarkQ 昵称不受影响。") },
                 trailingContent = {
                     Switch(
                         checked = settings.webdavMigrationMode,
@@ -206,7 +180,7 @@ fun WebDavScreen(viewModel: AppViewModel, onBack: () -> Unit) {
             }
             Text("分享码", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "分享码里有网盘地址、用户名和应用密码，只发给信任的人。对方填分享码和自己的昵称就能进同一目录。",
+                "分享码包含网盘密码明文，交给对方就等于交出网盘密码。",
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -273,10 +247,6 @@ internal fun ExportWebDavShareDialog(
         title = { Text("WebDAV 分享码") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "含网盘地址、用户名和应用密码，只发给信任的人。",
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                )
                 OutlinedTextField(
                     value = code,
                     onValueChange = {},
@@ -311,16 +281,6 @@ internal fun JoinWebDavShareDialog(
         title = { Text("用分享码加入") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    if (lockedNickname) {
-                        "粘贴分享码即可加入。迁移模式关闭时保留本机课程表昵称「${existingNickname.trim()}」，不会改 MarkQ 昵称。若要改成网盘里已有的昵称，先在 WebDAV 页打开迁移模式。"
-                    } else if (migrationMode) {
-                        "迁移模式已开启。填写课程表昵称即可，即使网盘里已有同名文件也会写入。不会改 MarkQ 昵称。"
-                    } else {
-                        "粘贴分享码，并填写课程表昵称。本机还没有课程表昵称，保存前会检查这个昵称是否已被占用。不会改 MarkQ 昵称。"
-                    },
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                )
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it },
