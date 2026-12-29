@@ -31,12 +31,15 @@ import cn.sysu.kcb.ui.AppViewModel
 import cn.sysu.kcb.ui.theme.KcbTopBar
 import com.markq.core.PersonRecord
 
+private enum class PeopleSide { Kcb, MarkQ }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PeopleScreen(viewModel: AppViewModel, onBack: () -> Unit) {
-    val people by viewModel.people.collectAsStateWithLifecycle()
+    val kcbPeople by viewModel.kcbPeople.collectAsStateWithLifecycle()
+    val markqPeople by viewModel.markqPeople.collectAsStateWithLifecycle()
     val busy by viewModel.peopleBusy.collectAsStateWithLifecycle()
-    var pending by remember { mutableStateOf<PersonRecord?>(null) }
+    var pending by remember { mutableStateOf<Pair<PeopleSide, PersonRecord>?>(null) }
     LaunchedEffect(Unit) { viewModel.refreshPeople() }
 
     Scaffold(
@@ -56,37 +59,40 @@ fun PeopleScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            if (people.isEmpty()) {
-                Text(
-                    if (busy) "正在读取…" else "还没有人员",
-                    modifier = Modifier.padding(16.dp),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                )
-            }
-            people.forEach { person ->
-                ListItem(
-                    headlineContent = { Text(person.nickname) },
-                    supportingContent = { Text(personSummary(person)) },
-                    trailingContent = {
-                        TextButton(
-                            onClick = { pending = person },
-                            enabled = !busy,
-                        ) { Text("删除", color = MaterialTheme.colorScheme.error) }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            PeopleGroup(
+                title = "课程表",
+                people = kcbPeople,
+                busy = busy,
+                emptyText = if (busy) "正在读取…" else "还没有课程表人员",
+                summary = { if (it.kcbTimetable) "课程表" else "无数据" },
+                onDelete = { pending = PeopleSide.Kcb to it },
+            )
+            PeopleGroup(
+                title = "MarkQ",
+                people = markqPeople,
+                busy = busy,
+                emptyText = if (busy) "正在读取…" else "还没有 MarkQ 人员",
+                summary = ::markqSummary,
+                onDelete = { pending = PeopleSide.MarkQ to it },
+            )
         }
     }
-    pending?.let { person ->
+    pending?.let { (side, person) ->
+        val markq = side == PeopleSide.MarkQ
         AlertDialog(
             onDismissRequest = { if (!busy) pending = null },
-            title = { Text("删除「${person.nickname}」的数据？") },
-            text = { Text("会删除这个昵称的课程表文件，以及 MarkQ 里由他创建的标记和模板。") },
+            title = { Text("删除「${person.nickname}」？") },
+            text = {
+                Text(
+                    if (markq) "只删除 MarkQ 里由这个昵称创建的标记和模板。"
+                    else "只删除课程表网盘里这个昵称的文件。",
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deletePerson(person.nickname)
+                        if (markq) viewModel.deleteMarkQPerson(person.nickname)
+                        else viewModel.deleteKcbPerson(person.nickname)
                         pending = null
                     },
                     enabled = !busy,
@@ -99,9 +105,44 @@ fun PeopleScreen(viewModel: AppViewModel, onBack: () -> Unit) {
     }
 }
 
-private fun personSummary(person: PersonRecord): String {
+@Composable
+private fun PeopleGroup(
+    title: String,
+    people: List<PersonRecord>,
+    busy: Boolean,
+    emptyText: String,
+    summary: (PersonRecord) -> String,
+    onDelete: (PersonRecord) -> Unit,
+) {
+    Text(
+        title,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+    )
+    if (people.isEmpty()) {
+        Text(
+            emptyText,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+        )
+    }
+    people.forEach { person ->
+        ListItem(
+            headlineContent = { Text(person.nickname) },
+            supportingContent = { Text(summary(person)) },
+            trailingContent = {
+                TextButton(onClick = { onDelete(person) }, enabled = !busy) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+private fun markqSummary(person: PersonRecord): String {
     val parts = buildList {
-        if (person.kcbTimetable) add("课程表")
         if (person.sharedMarks > 0) add("共享标记 ${person.sharedMarks}")
         if (person.independentMarks > 0) add("独立标记 ${person.independentMarks}")
         if (person.templates > 0) add("模板 ${person.templates}")

@@ -27,6 +27,10 @@
     <string name="nutstore_label">坚果云 WebDAV</string>
     <string name="nutstore_hint">已填入坚果云地址 https://dav.jianguoyun.com/dav/ 。账号用坚果云邮箱，密码用应用密码。</string>
     <string name="webdav_url">坚果云 WebDAV 地址</string>
+    <string name="webdav_field_url">地址</string>
+    <string name="webdav_field_dir">目录</string>
+    <string name="webdav_field_user">账号</string>
+    <string name="webdav_field_password">密码</string>
     <string name="remote_dir">保存目录</string>
     <string name="remote_dir_hint">标记保存在该文件夹下（默认 MarkQ）。可改成坚果云里的其他目录。</string>
     <string name="username_optional">坚果云账号（邮箱）</string>
@@ -89,10 +93,10 @@
     <string name="scope_independent">独立标记</string>
     <string name="scope_shared_short">共享</string>
     <string name="scope_independent_short">独立</string>
-    <string name="settings_group_shared">昵称与共享 WebDAV</string>
-    <string name="settings_group_private">独立标记云备份</string>
-    <string name="settings_group_backup">分享码与本地备份</string>
-    <string name="settings_group_other">其他</string>
+    <string name="settings_group_shared">MarkQ</string>
+    <string name="settings_group_private">私人 MarkQ</string>
+    <string name="settings_group_backup">本地备份</string>
+    <string name="settings_group_other">打开链接域名</string>
     <string name="scope_shared_hint">共享标记走现有 MarkQ 共享 WebDAV，拿到共享配置的人都能看到。</string>
     <string name="scope_independent_hint">独立标记只保存在本机，并备份到私人目录，不会写入共享目录。</string>
     <string name="target_time">目标时间</string>

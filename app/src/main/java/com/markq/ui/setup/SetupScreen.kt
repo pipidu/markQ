@@ -72,28 +72,28 @@ fun SetupScreen(vm: SetupViewModel = appViewModel()) {
             value = state.url,
             onValueChange = vm::setUrl,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.webdav_url)) },
+            label = { Text(stringResource(R.string.webdav_field_url)) },
             singleLine = true,
         )
         OutlinedTextField(
             value = state.remoteDir,
             onValueChange = vm::setRemoteDir,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.remote_dir)) },
+            label = { Text(stringResource(R.string.webdav_field_dir)) },
             singleLine = true,
         )
         OutlinedTextField(
             value = state.username,
             onValueChange = vm::setUsername,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.username_optional)) },
+            label = { Text(stringResource(R.string.webdav_field_user)) },
             singleLine = true,
         )
         OutlinedTextField(
             value = state.password,
             onValueChange = vm::setPassword,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.password_optional)) },
+            label = { Text(stringResource(R.string.webdav_field_password)) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
         )

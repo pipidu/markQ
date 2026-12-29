@@ -99,7 +99,6 @@ fun MeScreen(
     viewModel: AppViewModel,
     onLogin: () -> Unit,
     onAbout: () -> Unit,
-    onWebDav: () -> Unit,
     onPeople: () -> Unit,
     showAboutUpdateBadge: Boolean = false,
 ) {
@@ -180,6 +179,12 @@ fun MeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
+            Text(
+                "课程表",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            )
             ExpandableCard(
                 title = "账号",
                 summary = accountSummary(settings, sessionStatus, checkingSession),
@@ -266,29 +271,6 @@ fun MeScreen(
                     Text("清空本地数据", color = MaterialTheme.colorScheme.error)
                 }
             }
-            Text(
-                "WebDAV",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-            )
-            NavCard(
-                title = "课程表",
-                summary = if (settings.webdavUrl.isBlank()) "未配置"
-                else webdavSyncHint(settings.webdavLastSyncAt, settings.webdavLastMessage),
-                onClick = onWebDav,
-            )
-            MarkQSettingsContent(
-                parts = setOf(
-                    com.markq.ui.settings.MarkQSettingsPart.SharedWebDav,
-                    com.markq.ui.settings.MarkQSettingsPart.PrivateWebDav,
-                ),
-            )
-            NavCard(
-                title = "人员管理",
-                summary = "删除某个昵称的数据",
-                onClick = onPeople,
-            )
             ExpandableCard(
                 title = "外观",
                 summary = appearanceSummary(settings),
@@ -612,6 +594,30 @@ fun MeScreen(
                     onOpenBattery = { openBatteryOptimizationSettings(context) },
                 )
             }
+            Text(
+                "同步",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            )
+            KcbWebDavCard(viewModel)
+            MarkQSettingsContent(
+                parts = setOf(
+                    com.markq.ui.settings.MarkQSettingsPart.SharedWebDav,
+                    com.markq.ui.settings.MarkQSettingsPart.PrivateWebDav,
+                ),
+            )
+            NavCard(
+                title = "人员管理",
+                summary = "课程表和 MarkQ 分开删除",
+                onClick = onPeople,
+            )
+            Text(
+                "MarkQ",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            )
             MarkQSettingsContent(
                 parts = setOf(
                     com.markq.ui.settings.MarkQSettingsPart.Backup,

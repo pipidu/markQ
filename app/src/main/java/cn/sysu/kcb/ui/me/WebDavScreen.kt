@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,39 +45,16 @@ import cn.sysu.kcb.data.remote.WebDavClient
 import cn.sysu.kcb.ui.AppViewModel
 import cn.sysu.kcb.ui.theme.KcbTopBar
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WebDavScreen(viewModel: AppViewModel, onBack: () -> Unit) {
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val importing by viewModel.importing.collectAsStateWithLifecycle()
-    val webdavBusy by viewModel.webdavBusy.collectAsStateWithLifecycle()
-    val webdavHasPassword by viewModel.webdavHasPassword.collectAsStateWithLifecycle()
-    val nickError by viewModel.webdavNicknameError.collectAsStateWithLifecycle()
-    var davUrl by remember { mutableStateOf("") }
-    var davUser by remember { mutableStateOf("") }
-    var davPassword by remember { mutableStateOf("") }
-    var davNick by remember { mutableStateOf("") }
-    var davAuto by remember { mutableStateOf(true) }
-    var shareCode by remember { mutableStateOf<String?>(null) }
-    var joinOpen by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    LaunchedEffect(Unit) {
-        viewModel.consumeStaleWebDavNicknameTaken()
-    }
-    LaunchedEffect(settings.webdavUrl, settings.webdavUser, settings.webdavNickname, settings.webdavAutoSync) {
-        davUrl = settings.webdavUrl.ifBlank { WebDavClient.DEFAULT_NUTSTORE_FILE_URL }
-        davUser = settings.webdavUser
-        davNick = settings.webdavNickname
-        davAuto = settings.webdavAutoSync
-    }
-
     Scaffold(
         topBar = {
             KcbTopBar {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
                 }
-                Text("WebDAV 同步", fontWeight = FontWeight.SemiBold)
+                Text("课程表 WebDAV", fontWeight = FontWeight.SemiBold)
             }
         },
     ) { inner ->
@@ -84,117 +62,191 @@ fun WebDavScreen(viewModel: AppViewModel, onBack: () -> Unit) {
             Modifier
                 .padding(inner)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(bottom = 24.dp),
         ) {
-            OutlinedTextField(
-                value = davUrl,
-                onValueChange = { davUrl = it },
-                label = { Text("地址") },
-                placeholder = { Text(WebDavClient.DEFAULT_NUTSTORE_FILE_URL) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = davUser,
-                onValueChange = { davUser = it },
-                label = { Text("用户名") },
-                placeholder = { Text("坚果云邮箱") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = davPassword,
-                onValueChange = { davPassword = it },
-                label = { Text("应用密码") },
-                placeholder = { Text(if (webdavHasPassword) "已保存，留空则不改" else "粘贴应用密码") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = davNick,
-                onValueChange = {
-                    davNick = it
-                    viewModel.clearWebDavNicknameError()
-                },
-                label = { Text("昵称") },
-                supportingText = nickError?.let { error -> { Text(error) } },
-                isError = nickError != null,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            ListItem(
-                headlineContent = { Text("自动同步") },
-                trailingContent = {
-                    Switch(
-                        checked = davAuto,
-                        onCheckedChange = { checked ->
-                            davAuto = checked
-                            viewModel.saveWebDav(davUrl, davUser, davPassword, davNick, checked)
-                        },
-                    )
-                },
-            )
-            ListItem(
-                headlineContent = { Text("仅 Wi‑Fi 自动同步") },
-                trailingContent = {
-                    Switch(
-                        checked = settings.webdavWifiOnly,
-                        onCheckedChange = { viewModel.setWebDavWifiOnly(it) },
-                    )
-                },
-            )
-            ListItem(
-                headlineContent = { Text("迁移模式") },
-                trailingContent = {
-                    Switch(
-                        checked = settings.webdavMigrationMode,
-                        onCheckedChange = { viewModel.setWebDavMigrationMode(it) },
-                    )
-                },
-            )
-            Text(
-                webdavSyncHint(settings.webdavLastSyncAt, settings.webdavLastMessage),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { viewModel.saveWebDav(davUrl, davUser, davPassword, davNick, davAuto) },
-                    enabled = !webdavBusy,
-                ) { Text("保存") }
-                Button(
-                    onClick = { viewModel.uploadWebDav(davUrl, davUser, davPassword, davNick, davAuto) },
-                    enabled = !webdavBusy && !importing,
-                ) { Text(if (webdavBusy) "同步中…" else "上传") }
-                Button(
-                    onClick = { viewModel.downloadWebDav(davUrl, davUser, davPassword, davNick, davAuto) },
-                    enabled = !webdavBusy && !importing,
-                ) { Text("下载") }
-                Button(
-                    onClick = { viewModel.syncFriendsWebDav(davUrl, davUser, davPassword, davNick, davAuto) },
-                    enabled = !webdavBusy && !importing,
-                ) { Text("同步好友") }
-            }
-            Text("分享码", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                "分享码包含网盘密码明文，交给对方就等于交出网盘密码。",
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        runCatching { viewModel.makeWebDavShareCode(davUrl, davUser, davPassword) }
-                            .onSuccess { shareCode = it }
-                            .onFailure { viewModel.showMessage(it.message ?: "无法生成分享码") }
+            KcbWebDavCard(viewModel, initiallyExpanded = true)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun KcbWebDavCard(viewModel: AppViewModel, initiallyExpanded: Boolean = false) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val importing by viewModel.importing.collectAsStateWithLifecycle()
+    val webdavBusy by viewModel.webdavBusy.collectAsStateWithLifecycle()
+    val webdavHasPassword by viewModel.webdavHasPassword.collectAsStateWithLifecycle()
+    val nickError by viewModel.webdavNicknameError.collectAsStateWithLifecycle()
+    var davAddress by remember { mutableStateOf("") }
+    var davDir by remember { mutableStateOf("") }
+    var davFile by remember { mutableStateOf(WebDavClient.DEFAULT_FILE) }
+    var davUser by remember { mutableStateOf("") }
+    var davPassword by remember { mutableStateOf("") }
+    var davNick by remember { mutableStateOf("") }
+    var davAuto by remember { mutableStateOf(true) }
+    var shareCode by remember { mutableStateOf<String?>(null) }
+    var joinOpen by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(initiallyExpanded) }
+    val context = LocalContext.current
+    fun fileUrl(): String? = runCatching {
+        WebDavClient.joinDavLocation(davAddress, davDir, davFile)
+    }.onFailure {
+        viewModel.showMessage(it.message ?: "WebDAV 地址无效")
+    }.getOrNull()
+    LaunchedEffect(Unit) {
+        viewModel.consumeStaleWebDavNicknameTaken()
+    }
+    LaunchedEffect(settings.webdavUrl, settings.webdavUser, settings.webdavNickname, settings.webdavAutoSync) {
+        val location = runCatching {
+            WebDavClient.splitDavLocation(settings.webdavUrl.ifBlank { WebDavClient.DEFAULT_NUTSTORE_FILE_URL })
+        }.getOrElse {
+            WebDavClient.splitDavLocation(WebDavClient.DEFAULT_NUTSTORE_FILE_URL)
+        }
+        davAddress = location.address
+        davDir = location.dir
+        davFile = location.fileName
+        davUser = settings.webdavUser
+        davNick = settings.webdavNickname
+        davAuto = settings.webdavAutoSync
+    }
+    val summary = listOf(settings.webdavNickname, davDir.ifBlank { settings.webdavUrl })
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+        .ifBlank { "未配置" }
+
+    ExpandableCard(
+        title = "课程表",
+        summary = summary,
+        expanded = open,
+        onToggle = { open = !open },
+    ) {
+        OutlinedTextField(
+            value = davAddress,
+            onValueChange = { davAddress = it },
+            label = { Text("地址") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = davDir,
+            onValueChange = { davDir = it },
+            label = { Text("目录") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = davUser,
+            onValueChange = { davUser = it },
+            label = { Text("账号") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = davPassword,
+            onValueChange = { davPassword = it },
+            label = { Text("密码") },
+            placeholder = { Text(if (webdavHasPassword) "已保存，留空则不改" else "") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = davNick,
+            onValueChange = {
+                davNick = it
+                viewModel.clearWebDavNicknameError()
+            },
+            label = { Text("昵称") },
+            supportingText = nickError?.let { error -> { Text(error) } },
+            isError = nickError != null,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            onClick = {
+                val url = fileUrl() ?: return@Button
+                viewModel.saveWebDav(url, davUser, davPassword, davNick, davAuto)
+            },
+            enabled = !webdavBusy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("保存") }
+        ListItem(
+            headlineContent = { Text("自动同步") },
+            trailingContent = {
+                Switch(
+                    checked = davAuto,
+                    onCheckedChange = { checked ->
+                        val url = fileUrl() ?: return@Switch
+                        davAuto = checked
+                        viewModel.saveWebDav(url, davUser, davPassword, davNick, checked)
                     },
-                    enabled = davUser.isNotBlank() && (davPassword.isNotBlank() || webdavHasPassword),
-                ) { Text("导出分享码") }
-                OutlinedButton(onClick = { joinOpen = true }) { Text("用分享码加入") }
-            }
+                )
+            },
+        )
+        ListItem(
+            headlineContent = { Text("仅 Wi‑Fi 自动同步") },
+            trailingContent = {
+                Switch(
+                    checked = settings.webdavWifiOnly,
+                    onCheckedChange = { viewModel.setWebDavWifiOnly(it) },
+                )
+            },
+        )
+        ListItem(
+            headlineContent = { Text("迁移模式") },
+            trailingContent = {
+                Switch(
+                    checked = settings.webdavMigrationMode,
+                    onCheckedChange = { viewModel.setWebDavMigrationMode(it) },
+                )
+            },
+        )
+        Text(
+            webdavSyncHint(settings.webdavLastSyncAt, settings.webdavLastMessage),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    val url = fileUrl() ?: return@Button
+                    viewModel.uploadWebDav(url, davUser, davPassword, davNick, davAuto)
+                },
+                enabled = !webdavBusy && !importing,
+            ) { Text(if (webdavBusy) "同步中…" else "上传") }
+            Button(
+                onClick = {
+                    val url = fileUrl() ?: return@Button
+                    viewModel.downloadWebDav(url, davUser, davPassword, davNick, davAuto)
+                },
+                enabled = !webdavBusy && !importing,
+            ) { Text("下载") }
+            Button(
+                onClick = {
+                    val url = fileUrl() ?: return@Button
+                    viewModel.syncFriendsWebDav(url, davUser, davPassword, davNick, davAuto)
+                },
+                enabled = !webdavBusy && !importing,
+            ) { Text("同步好友") }
+        }
+        Text("分享码", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(
+            "分享码包含网盘密码明文，交给对方就等于交出网盘密码。",
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    val url = fileUrl() ?: return@OutlinedButton
+                    runCatching { viewModel.makeWebDavShareCode(url, davUser, davPassword) }
+                        .onSuccess { shareCode = it }
+                        .onFailure { viewModel.showMessage(it.message ?: "无法生成分享码") }
+                },
+                enabled = davUser.isNotBlank() && (davPassword.isNotBlank() || webdavHasPassword),
+            ) { Text("导出分享码") }
+            OutlinedButton(onClick = { joinOpen = true }) { Text("用分享码加入") }
         }
     }
     shareCode?.let { code ->

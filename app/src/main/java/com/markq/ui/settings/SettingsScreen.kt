@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -97,10 +98,11 @@ fun MarkQSettingsContent(
         .filter { it.isNotBlank() }
         .joinToString(" · ")
     val privateSummary = form.privateDir.ifBlank { MarkPrivateDav.DEFAULT_DIR }
-    val backupSummary = if (form.shareCode.isNotBlank()) {
-        stringResource(R.string.share_code)
-    } else {
-        stringResource(R.string.export_backup)
+    val backupSummary = stringResource(R.string.export_backup)
+    val showAll = parts.containsAll(MarkQSettingsPart.entries.toSet())
+
+    if (showAll) {
+        SettingsSectionLabel(stringResource(R.string.sync_section))
     }
 
     if (MarkQSettingsPart.SharedWebDav in parts) ExpandableCard(
@@ -110,6 +112,35 @@ fun MarkQSettingsContent(
         onToggle = { sharedOpen = !sharedOpen },
     ) {
         OutlinedTextField(
+            value = form.url,
+            onValueChange = vm::setUrl,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.webdav_field_url)) },
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = form.remoteDir,
+            onValueChange = vm::setRemoteDir,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.webdav_field_dir)) },
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = form.username,
+            onValueChange = vm::setUsername,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.webdav_field_user)) },
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = form.password,
+            onValueChange = vm::setPassword,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.webdav_field_password)) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+        )
+        OutlinedTextField(
             value = form.nickname,
             onValueChange = vm::setNickname,
             modifier = Modifier.fillMaxWidth(),
@@ -117,40 +148,8 @@ fun MarkQSettingsContent(
             isError = form.nicknameError,
             singleLine = true,
         )
-        OutlinedButton(onClick = vm::saveNicknameOnly, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.save_nickname))
-        }
-        OutlinedTextField(
-            value = form.url,
-            onValueChange = vm::setUrl,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.webdav_url)) },
-            singleLine = true,
-        )
-        OutlinedTextField(
-            value = form.remoteDir,
-            onValueChange = vm::setRemoteDir,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.remote_dir)) },
-            singleLine = true,
-        )
-        OutlinedTextField(
-            value = form.username,
-            onValueChange = vm::setUsername,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.username_optional)) },
-            singleLine = true,
-        )
-        OutlinedTextField(
-            value = form.password,
-            onValueChange = vm::setPassword,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.password_optional)) },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-        )
         Button(onClick = vm::save, enabled = !form.busy, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.save_server))
+            Text(stringResource(R.string.save))
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -166,6 +165,36 @@ fun MarkQSettingsContent(
                 onCheckedChange = vm::setBackgroundSync,
             )
         }
+        Text(
+            stringResource(R.string.share_code),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            stringResource(R.string.share_code_help),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(form.shareCode, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(
+            onClick = { clipboard.setText(AnnotatedString(form.shareCode)) },
+            enabled = form.shareCode.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.copy_share_code)) }
+        OutlinedTextField(
+            value = form.shareCodeDraft,
+            onValueChange = vm::setShareCodeDraft,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.share_code_optional)) },
+        )
+        OutlinedButton(
+            onClick = vm::applyShareCode,
+            enabled = !form.busy && form.shareCodeDraft.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.apply_share_code)) }
+        if (form.message != null) {
+            Text(form.message!!)
+        }
     }
 
     if (MarkQSettingsPart.PrivateWebDav in parts) ExpandableCard(
@@ -174,18 +203,28 @@ fun MarkQSettingsContent(
         expanded = privateOpen,
         onToggle = { privateOpen = !privateOpen },
     ) {
+        Text(
+            stringResource(R.string.private_backup_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         OutlinedTextField(
             value = form.privateUrl,
             onValueChange = vm::setPrivateUrl,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.private_webdav_url)) },
+            label = { Text(stringResource(R.string.webdav_field_url)) },
             singleLine = true,
+        )
+        Text(
+            stringResource(R.string.private_webdav_url_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(
             value = form.privateDir,
             onValueChange = vm::setPrivateDir,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.private_dir)) },
+            label = { Text(stringResource(R.string.webdav_field_dir)) },
             placeholder = { Text(MarkPrivateDav.DEFAULT_DIR) },
             singleLine = true,
         )
@@ -193,20 +232,27 @@ fun MarkQSettingsContent(
             value = form.privateUsername,
             onValueChange = vm::setPrivateUsername,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.private_username)) },
+            label = { Text(stringResource(R.string.webdav_field_user)) },
             singleLine = true,
         )
         OutlinedTextField(
             value = form.privatePassword,
             onValueChange = vm::setPrivatePassword,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.private_password)) },
+            label = { Text(stringResource(R.string.webdav_field_password)) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
         )
         Button(onClick = vm::savePrivateBackup, enabled = !form.busy, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.save_private_backup))
+            Text(stringResource(R.string.save))
         }
+        if (form.message != null) {
+            Text(form.message!!)
+        }
+    }
+
+    if (showAll) {
+        SettingsSectionLabel(stringResource(R.string.tab_markq))
     }
 
     if (MarkQSettingsPart.Backup in parts) ExpandableCard(
@@ -241,27 +287,9 @@ fun MarkQSettingsContent(
                 },
             )
         }
-        Text(
-            stringResource(R.string.share_code_help),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(form.shareCode, style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(
-            onClick = { clipboard.setText(AnnotatedString(form.shareCode)) },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.copy_share_code)) }
-        OutlinedTextField(
-            value = form.shareCodeDraft,
-            onValueChange = vm::setShareCodeDraft,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.share_code_optional)) },
-        )
-        OutlinedButton(
-            onClick = vm::applyShareCode,
-            enabled = !form.busy && form.shareCodeDraft.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.apply_share_code)) }
+        if (form.message != null) {
+            Text(form.message!!)
+        }
     }
 
     if (MarkQSettingsPart.Other in parts) ExpandableCard(
@@ -283,4 +311,14 @@ fun MarkQSettingsContent(
         }
     }
     Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun SettingsSectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+    )
 }

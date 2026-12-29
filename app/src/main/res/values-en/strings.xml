@@ -27,6 +27,10 @@
     <string name="nutstore_label">Nutstore WebDAV</string>
     <string name="nutstore_hint">Default server is https://dav.jianguoyun.com/dav/. Use your Nutstore email and app password.</string>
     <string name="webdav_url">Nutstore WebDAV URL</string>
+    <string name="webdav_field_url">Address</string>
+    <string name="webdav_field_dir">Folder</string>
+    <string name="webdav_field_user">Account</string>
+    <string name="webdav_field_password">Password</string>
     <string name="remote_dir">Save folder</string>
     <string name="remote_dir_hint">Marks are stored in this folder (default MarkQ). You can change it to another folder on the server.</string>
     <string name="username_optional">Nutstore account (email)</string>
@@ -89,10 +93,10 @@
     <string name="scope_independent">Independent mark</string>
     <string name="scope_shared_short">Shared</string>
     <string name="scope_independent_short">Independent</string>
-    <string name="settings_group_shared">Nickname and shared WebDAV</string>
-    <string name="settings_group_private">Independent mark cloud backup</string>
-    <string name="settings_group_backup">Share code and local backup</string>
-    <string name="settings_group_other">Other</string>
+    <string name="settings_group_shared">MarkQ</string>
+    <string name="settings_group_private">Private MarkQ</string>
+    <string name="settings_group_backup">Local backup</string>
+    <string name="settings_group_other">Open-link domain</string>
     <string name="scope_shared_hint">Shared marks use the existing MarkQ WebDAV folder. Anyone with the share settings can see them.</string>
     <string name="scope_independent_hint">Independent marks stay on this device and back up to a private folder, not the shared folder.</string>
     <string name="target_time">Target time</string>

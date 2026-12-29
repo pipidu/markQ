@@ -11,26 +11,29 @@ data class PersonRecord(
 }
 
 object PeopleIndex {
-    fun merge(
-        kcbNicknames: Collection<String>,
+    fun kcbPeople(nicknames: Collection<String>): List<PersonRecord> {
+        val rows = linkedMapOf<String, PersonRecord>()
+        for (raw in nicknames) {
+            val name = raw.trim()
+            if (name.isEmpty()) continue
+            rows.putIfAbsent(name.lowercase(), PersonRecord(nickname = name, kcbTimetable = true))
+        }
+        return rows.values.sortedBy { it.nickname.lowercase() }
+    }
+
+    fun markqPeople(
         markAuthors: Collection<Pair<String, String>>,
         templateAuthors: Collection<String>,
     ): List<PersonRecord> {
         val rows = linkedMapOf<String, PersonRecord>()
-        fun key(raw: String): String = raw.trim().lowercase()
         fun touch(raw: String): PersonRecord? {
             val name = raw.trim()
             if (name.isEmpty()) return null
-            val id = key(name)
-            return rows.getOrPut(id) { PersonRecord(nickname = name) }
-        }
-        for (nickname in kcbNicknames) {
-            val current = touch(nickname) ?: continue
-            rows[key(nickname)] = current.copy(kcbTimetable = true)
+            return rows.getOrPut(name.lowercase()) { PersonRecord(nickname = name) }
         }
         for ((author, scope) in markAuthors) {
             val current = touch(author) ?: continue
-            rows[key(author)] = if (MarkScope.isIndependent(scope)) {
+            rows[author.trim().lowercase()] = if (MarkScope.isIndependent(scope)) {
                 current.copy(independentMarks = current.independentMarks + 1)
             } else {
                 current.copy(sharedMarks = current.sharedMarks + 1)
@@ -38,7 +41,7 @@ object PeopleIndex {
         }
         for (author in templateAuthors) {
             val current = touch(author) ?: continue
-            rows[key(author)] = current.copy(templates = current.templates + 1)
+            rows[author.trim().lowercase()] = current.copy(templates = current.templates + 1)
         }
         return rows.values.sortedBy { it.nickname.lowercase() }
     }

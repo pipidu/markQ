@@ -55,4 +55,22 @@ class WebDavParentEnsureTest {
             WebDavClient.webDavParentsToCreate(listOf("sysukcb", "sysukcb.json")),
         )
     }
+
+    @Test
+    fun splitAndJoinKeepTheStoredFileUrl() {
+        val nutstore = WebDavClient.splitDavLocation(WebDavClient.DEFAULT_NUTSTORE_FILE_URL)
+        assertEquals("https://dav.jianguoyun.com/dav/", nutstore.address)
+        assertEquals("sysukcb", nutstore.dir)
+        assertEquals("sysukcb.json", nutstore.fileName)
+        assertEquals(
+            WebDavClient.DEFAULT_NUTSTORE_FILE_URL,
+            WebDavClient.joinDavLocation(nutstore.address, nutstore.dir, nutstore.fileName),
+        )
+        val custom = "https://cloud.example.com/remote.php/dav/files/user/kcb/notes.json"
+        val location = WebDavClient.splitDavLocation(custom)
+        assertEquals("https://cloud.example.com/remote.php/dav/files/user/", location.address)
+        assertEquals("kcb", location.dir)
+        assertEquals("notes.json", location.fileName)
+        assertEquals(custom, WebDavClient.joinDavLocation(location.address, location.dir, location.fileName))
+    }
 }

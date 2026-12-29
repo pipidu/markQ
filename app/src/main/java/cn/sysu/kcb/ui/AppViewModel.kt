@@ -824,53 +824,49 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (enabled) webdavNicknameError.value = null
     }
 
-    val people = MutableStateFlow<List<com.markq.core.PersonRecord>>(emptyList())
+    val kcbPeople = MutableStateFlow<List<com.markq.core.PersonRecord>>(emptyList())
+    val markqPeople = MutableStateFlow<List<com.markq.core.PersonRecord>>(emptyList())
     val peopleBusy = MutableStateFlow(false)
 
     fun refreshPeople() = viewModelScope.launch {
         peopleBusy.value = true
         runCatching { loadPeople() }
-            .onSuccess { people.value = it }
             .onFailure { message.value = it.message ?: "无法读取人员" }
         peopleBusy.value = false
     }
 
-    fun deletePerson(nickname: String) = viewModelScope.launch {
+    fun deleteKcbPerson(nickname: String) = viewModelScope.launch {
         peopleBusy.value = true
         runCatching {
-            val repo = com.markq.MarkQRuntime.container.repository
-            runCatching { com.markq.MarkQRuntime.container.sync.sync() }
-            val marks = runCatching { repo.deleteCreatedBy(nickname) }.getOrElse { error ->
-                val hasMarks = repo.listActiveEntries().any {
-                    com.markq.core.PeopleIndex.matches(it.entry.createdBy, nickname)
-                } || repo.listActiveTemplates().any {
-                    com.markq.core.PeopleIndex.matches(it.createdBy, nickname)
-                }
-                if (hasMarks) throw error
-                0
-            }
-            val kcb = runCatching { container.webdav.deleteRemoteNickname(nickname) }
-            val kcbError = kcb.exceptionOrNull()
-            val kcbUnconfigured = kcbError?.message == "请先填写 WebDAV 地址、用户名和密码"
-            if (kcbError != null && !kcbUnconfigured) throw kcbError
-            if (kcbUnconfigured && marks == 0) throw kcbError
+            container.webdav.deleteRemoteNickname(nickname)
             loadPeople()
         }
-            .onSuccess {
-                people.value = it
-                message.value = "已删除「$nickname」的数据"
-            }
+            .onSuccess { message.value = "已删除课程表昵称「$nickname」" }
             .onFailure { message.value = it.message ?: "删除失败" }
         peopleBusy.value = false
     }
 
-    private suspend fun loadPeople(): List<com.markq.core.PersonRecord> {
+    fun deleteMarkQPerson(nickname: String) = viewModelScope.launch {
+        peopleBusy.value = true
+        runCatching {
+            val repo = com.markq.MarkQRuntime.container.repository
+            runCatching { com.markq.MarkQRuntime.container.sync.sync() }
+            repo.deleteCreatedBy(nickname)
+            loadPeople()
+        }
+            .onSuccess { message.value = "已删除 MarkQ 昵称「$nickname」的数据" }
+            .onFailure { message.value = it.message ?: "删除失败" }
+        peopleBusy.value = false
+    }
+
+    private suspend fun loadPeople() {
         val repo = com.markq.MarkQRuntime.container.repository
         runCatching { com.markq.MarkQRuntime.container.sync.sync() }
         val kcb = runCatching { container.webdav.listRemoteNicknames() }.getOrDefault(emptyList())
+        kcbPeople.value = com.markq.core.PeopleIndex.kcbPeople(kcb)
         val marks = repo.listActiveEntries().map { it.entry.createdBy to it.entry.scope }
         val templates = repo.listActiveTemplates().map { it.createdBy }
-        return com.markq.core.PeopleIndex.merge(kcb, marks, templates)
+        markqPeople.value = com.markq.core.PeopleIndex.markqPeople(marks, templates)
     }
 
     fun prepareFreshLogin() {

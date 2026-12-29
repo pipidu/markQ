@@ -369,7 +369,6 @@ private fun HomeTabs(
                     viewModel = viewModel,
                     onLogin = onLogin,
                     onAbout = onAbout,
-                    onWebDav = onWebDav,
                     onPeople = onPeople,
                     showAboutUpdateBadge = hasUpdate && meOpenedForUpdate,
                 )

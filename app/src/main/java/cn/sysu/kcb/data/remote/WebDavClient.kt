@@ -244,6 +244,25 @@ class WebDavClient {
             return result
         }
 
+        data class DavLocation(val address: String, val dir: String, val fileName: String)
+
+        fun splitDavLocation(raw: String): DavLocation {
+            val url = normalizeFileUrl(raw.ifBlank { DEFAULT_NUTSTORE_FILE_URL })
+            val folder = directoryOf(url)
+            val dir = folder.pathSegments.lastOrNull { it.isNotEmpty() }.orEmpty()
+            val address = directoryOf(folder).toString()
+            val fileName = url.pathSegments.lastOrNull { it.isNotEmpty() }.orEmpty().ifBlank { DEFAULT_FILE }
+            return DavLocation(address, dir, fileName)
+        }
+
+        fun joinDavLocation(address: String, dir: String, fileName: String): String {
+            val base = address.trim().trimEnd('/')
+            val folder = dir.trim().trim('/')
+            val file = fileName.trim().ifBlank { DEFAULT_FILE }
+            val joined = if (folder.isBlank()) "$base/$file" else "$base/$folder/$file"
+            return normalizeFileUrl(joined).toString()
+        }
+
         fun normalizeFileUrl(raw: String): HttpUrl {
             var value = raw.trim()
             if (value.isBlank()) throw ImportFailedException("请填写 WebDAV 地址")
