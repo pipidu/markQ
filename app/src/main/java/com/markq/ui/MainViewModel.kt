@@ -14,21 +14,37 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+data class MainSettingsState(
+    val ready: Boolean = false,
+    val settings: AppSettings = AppSettings(),
+)
 
 class MainViewModel(
     private val repo: MarkRepository,
     private val updates: UpdateManager,
     private val app: Application,
 ) : ViewModel() {
-    val settings: StateFlow<AppSettings> = repo.settingsFlow.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        AppSettings(),
-    )
+    val settingsState: StateFlow<MainSettingsState> = repo.settingsFlow
+        .map { MainSettingsState(ready = true, settings = it) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            MainSettingsState(),
+        )
+
+    val settings: StateFlow<AppSettings> = settingsState
+        .map { it.settings }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            AppSettings(),
+        )
 
     val update: StateFlow<UpdateUiState> = updates.state
 

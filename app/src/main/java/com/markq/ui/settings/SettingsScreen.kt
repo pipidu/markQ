@@ -86,11 +86,7 @@ fun MarkQSettingsContent(
     val form by vm.form.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
-    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importBackup(uri)
-    }
-    var sharedOpen by rememberSaveable { mutableStateOf(true) }
+    var sharedOpen by rememberSaveable { mutableStateOf(false) }
     var privateOpen by rememberSaveable { mutableStateOf(false) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
     var otherOpen by rememberSaveable { mutableStateOf(false) }
@@ -252,7 +248,7 @@ fun MarkQSettingsContent(
     }
 
     if (showAll) {
-        SettingsSectionLabel(stringResource(R.string.tab_markq))
+        SettingsSectionLabel(stringResource(R.string.settings_group_data))
     }
 
     if (MarkQSettingsPart.Backup in parts) ExpandableCard(
@@ -261,35 +257,14 @@ fun MarkQSettingsContent(
         expanded = backupOpen,
         onToggle = { backupOpen = !backupOpen },
     ) {
-        OutlinedButton(
-            onClick = { vm.exportBackup(context) },
-            enabled = !form.busy && !form.exporting,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                if (form.exporting) {
-                    stringResource(R.string.exporting_backup)
-                } else {
-                    stringResource(R.string.export_backup)
-                },
-            )
-        }
-        OutlinedButton(
-            onClick = { importBackup.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
-            enabled = !form.busy && !form.importing,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                if (form.importing) {
-                    stringResource(R.string.importing_backup)
-                } else {
-                    stringResource(R.string.import_backup)
-                },
-            )
-        }
+        MarkQBackupActions(vm)
         if (form.message != null) {
             Text(form.message!!)
         }
+    }
+
+    if (showAll) {
+        SettingsSectionLabel(stringResource(R.string.tab_markq))
     }
 
     if (MarkQSettingsPart.Other in parts) ExpandableCard(
@@ -311,6 +286,43 @@ fun MarkQSettingsContent(
         }
     }
     Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+fun MarkQBackupActions(
+    vm: SettingsViewModel = appViewModel(),
+) {
+    val form by vm.form.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importBackup(uri)
+    }
+    OutlinedButton(
+        onClick = { vm.exportBackup(context) },
+        enabled = !form.busy && !form.exporting,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            if (form.exporting) {
+                stringResource(R.string.exporting_backup)
+            } else {
+                stringResource(R.string.export_backup)
+            },
+        )
+    }
+    OutlinedButton(
+        onClick = { importBackup.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+        enabled = !form.busy && !form.importing,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            if (form.importing) {
+                stringResource(R.string.importing_backup)
+            } else {
+                stringResource(R.string.import_backup)
+            },
+        )
+    }
 }
 
 @Composable

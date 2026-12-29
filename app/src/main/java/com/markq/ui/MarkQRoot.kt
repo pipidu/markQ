@@ -1,6 +1,8 @@
 package com.markq.ui
 
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -50,7 +52,8 @@ fun MarkQRoot(
     onPendingMarkConsumed: () -> Unit = {},
 ) {
     val main: MainViewModel = appViewModel()
-    val settings by main.settings.collectAsStateWithLifecycle()
+    val settingsState by main.settingsState.collectAsStateWithLifecycle()
+    val settings = settingsState.settings
     val incoming by incomingIntents.collectAsStateWithLifecycle()
     val openTemplateId by main.openTemplateId.collectAsStateWithLifecycle()
     val openTemplateMode by main.openTemplateMode.collectAsStateWithLifecycle()
@@ -66,7 +69,8 @@ fun MarkQRoot(
             main.handleIntent(incoming.second)
         }
 
-        LaunchedEffect(pendingMarkId, settings.canUseMarks) {
+        LaunchedEffect(pendingMarkId, settingsState.ready, settings.canUseMarks) {
+            if (!settingsState.ready) return@LaunchedEffect
             val id = pendingMarkId ?: return@LaunchedEffect
             if (!settings.canUseMarks) return@LaunchedEffect
             nav.navigate("editor?entryId=$id") {
@@ -75,7 +79,8 @@ fun MarkQRoot(
             onPendingMarkConsumed()
         }
 
-        LaunchedEffect(settings.canUseMarks, settings.isConfigured, openTemplateId, openTemplateMode) {
+        LaunchedEffect(settingsState.ready, settings.canUseMarks, settings.isConfigured, openTemplateId, openTemplateMode) {
+            if (!settingsState.ready) return@LaunchedEffect
             if (!settings.canUseMarks) {
                 val current = nav.currentDestination?.route
                 if (current != "setup") {
@@ -124,7 +129,14 @@ fun MarkQRoot(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->
-            NavHost(
+            if (!settingsState.ready) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .background(MaterialTheme.colorScheme.background),
+                )
+            } else NavHost(
                 navController = nav,
                 startDestination = start,
                 modifier = Modifier.padding(padding),

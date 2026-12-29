@@ -91,6 +91,7 @@ import cn.sysu.kcb.ui.theme.KcbFilterChip
 import cn.sysu.kcb.ui.theme.KcbTopBar
 import cn.sysu.kcb.ui.theme.PresetThemeColors
 import cn.sysu.kcb.ui.theme.kcbSegmentedButtonColors
+import com.markq.ui.settings.MarkQBackupActions
 import com.markq.ui.settings.MarkQSettingsContent
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -180,97 +181,11 @@ fun MeScreen(
                 .padding(bottom = 24.dp),
         ) {
             Text(
-                "课程表",
+                "通用",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
             )
-            ExpandableCard(
-                title = "账号",
-                summary = accountSummary(settings, sessionStatus, checkingSession),
-                expanded = accountOpen,
-                onToggle = { accountOpen = !accountOpen },
-            ) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    School.All.forEach { school ->
-                        KcbFilterChip(
-                            selected = settings.schoolId == school.id,
-                            onClick = { viewModel.setSchool(school.id) },
-                            enabled = !importing,
-                            label = { Text(school.displayName) },
-                        )
-                    }
-                }
-                Text(
-                    sessionLabel(sessionStatus, checkingSession),
-                    color = when {
-                        checkingSession -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        sessionStatus == SessionStatus.Valid -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        else -> MaterialTheme.colorScheme.error
-                    },
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onLogin) { Text(if (loggedIn) "重新登录" else "登录") }
-                    if (loggedIn) OutlinedButton(onClick = { viewModel.logout() }) { Text("退出登录") }
-                }
-            }
-            ExpandableCard(
-                title = "数据",
-                summary = "教务导入、文件",
-                expanded = dataOpen,
-                onToggle = { dataOpen = !dataOpen },
-            ) {
-                SectionLabel("教务")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { viewModel.importFromJwxt() },
-                        enabled = canImport,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(if (importing) "导入中…" else "导入选中学期", textAlign = TextAlign.Center)
-                    }
-                    Button(
-                        onClick = { confirmAllImport = true },
-                        enabled = canImport,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("全部导入", textAlign = TextAlign.Center)
-                    }
-                }
-                SectionLabel("文件")
-                ListItem(
-                    headlineContent = { Text("导出课表") },
-                    supportingContent = { Text("JSON") },
-                    trailingContent = {
-                        OutlinedButton(
-                            onClick = { viewModel.exportSemester(settings.selectedSemester) },
-                            enabled = settings.selectedSemester.isNotBlank(),
-                        ) { Text("分享") }
-                    },
-                )
-                ListItem(
-                    headlineContent = { Text("从文件导入") },
-                    supportingContent = { Text("JSON") },
-                    trailingContent = {
-                        OutlinedButton(onClick = { filePicker.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
-                            Text("选择")
-                        }
-                    },
-                )
-                ListItem(
-                    headlineContent = { Text("从 WakeUp 导入") },
-                    supportingContent = { Text("备份或 CSV") },
-                    trailingContent = {
-                        OutlinedButton(
-                            onClick = { wakeupPicker.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                            enabled = !importing,
-                        ) { Text("文件") }
-                    },
-                )
-                TextButton(onClick = { confirmClear = true }) {
-                    Text("清空本地数据", color = MaterialTheme.colorScheme.error)
-                }
-            }
             ExpandableCard(
                 title = "外观",
                 summary = appearanceSummary(settings),
@@ -371,6 +286,118 @@ fun MeScreen(
                         valueRange = SettingsRepository.MIN_TIMETABLE_BG_DIM.toFloat()..SettingsRepository.MAX_TIMETABLE_BG_DIM.toFloat(),
                         steps = SettingsRepository.MAX_TIMETABLE_BG_DIM - SettingsRepository.MIN_TIMETABLE_BG_DIM - 1,
                     )
+                }
+            }
+            ExpandableCard(
+                title = "数据",
+                summary = "课表导入、MarkQ 备份",
+                expanded = dataOpen,
+                onToggle = { dataOpen = !dataOpen },
+            ) {
+                SectionLabel("教务")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { viewModel.importFromJwxt() },
+                        enabled = canImport,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(if (importing) "导入中…" else "导入选中学期", textAlign = TextAlign.Center)
+                    }
+                    Button(
+                        onClick = { confirmAllImport = true },
+                        enabled = canImport,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("全部导入", textAlign = TextAlign.Center)
+                    }
+                }
+                SectionLabel("课程表")
+                ListItem(
+                    headlineContent = { Text("导出课表") },
+                    supportingContent = { Text("JSON") },
+                    trailingContent = {
+                        OutlinedButton(
+                            onClick = { viewModel.exportSemester(settings.selectedSemester) },
+                            enabled = settings.selectedSemester.isNotBlank(),
+                        ) { Text("分享") }
+                    },
+                )
+                ListItem(
+                    headlineContent = { Text("从文件导入") },
+                    supportingContent = { Text("JSON") },
+                    trailingContent = {
+                        OutlinedButton(onClick = { filePicker.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
+                            Text("选择")
+                        }
+                    },
+                )
+                ListItem(
+                    headlineContent = { Text("从 WakeUp 导入") },
+                    supportingContent = { Text("备份或 CSV") },
+                    trailingContent = {
+                        OutlinedButton(
+                            onClick = { wakeupPicker.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                            enabled = !importing,
+                        ) { Text("文件") }
+                    },
+                )
+                TextButton(onClick = { confirmClear = true }) {
+                    Text("清空本地数据", color = MaterialTheme.colorScheme.error)
+                }
+                SectionLabel("MarkQ")
+                MarkQBackupActions()
+            }
+            Text(
+                "同步",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            )
+            KcbWebDavCard(viewModel)
+            MarkQSettingsContent(
+                parts = setOf(
+                    com.markq.ui.settings.MarkQSettingsPart.SharedWebDav,
+                    com.markq.ui.settings.MarkQSettingsPart.PrivateWebDav,
+                ),
+            )
+            NavCard(
+                title = "人员管理",
+                summary = "课程表和 MarkQ 分开删除",
+                onClick = onPeople,
+            )
+            Text(
+                "课程表",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            )
+            ExpandableCard(
+                title = "账号",
+                summary = accountSummary(settings, sessionStatus, checkingSession),
+                expanded = accountOpen,
+                onToggle = { accountOpen = !accountOpen },
+            ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    School.All.forEach { school ->
+                        KcbFilterChip(
+                            selected = settings.schoolId == school.id,
+                            onClick = { viewModel.setSchool(school.id) },
+                            enabled = !importing,
+                            label = { Text(school.displayName) },
+                        )
+                    }
+                }
+                Text(
+                    sessionLabel(sessionStatus, checkingSession),
+                    color = when {
+                        checkingSession -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        sessionStatus == SessionStatus.Valid -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        else -> MaterialTheme.colorScheme.error
+                    },
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onLogin) { Text(if (loggedIn) "重新登录" else "登录") }
+                    if (loggedIn) OutlinedButton(onClick = { viewModel.logout() }) { Text("退出登录") }
                 }
             }
             ExpandableCard(
@@ -595,24 +622,6 @@ fun MeScreen(
                 )
             }
             Text(
-                "同步",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-            )
-            KcbWebDavCard(viewModel)
-            MarkQSettingsContent(
-                parts = setOf(
-                    com.markq.ui.settings.MarkQSettingsPart.SharedWebDav,
-                    com.markq.ui.settings.MarkQSettingsPart.PrivateWebDav,
-                ),
-            )
-            NavCard(
-                title = "人员管理",
-                summary = "课程表和 MarkQ 分开删除",
-                onClick = onPeople,
-            )
-            Text(
                 "MarkQ",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -620,7 +629,6 @@ fun MeScreen(
             )
             MarkQSettingsContent(
                 parts = setOf(
-                    com.markq.ui.settings.MarkQSettingsPart.Backup,
                     com.markq.ui.settings.MarkQSettingsPart.Other,
                 ),
             )

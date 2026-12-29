@@ -96,6 +96,8 @@
     <string name="settings_group_shared">MarkQ</string>
     <string name="settings_group_private">Private MarkQ</string>
     <string name="settings_group_backup">Local backup</string>
+    <string name="settings_group_data">Data</string>
+    <string name="settings_section_general">General</string>
     <string name="settings_group_other">Open-link domain</string>
     <string name="scope_shared_hint">Shared marks use the existing MarkQ WebDAV folder. Anyone with the share settings can see them.</string>
     <string name="scope_independent_hint">Independent marks stay on this device and back up to a private folder, not the shared folder.</string>
