@@ -63,12 +63,14 @@ import cn.sysu.kcb.data.local.ExamEntity
 import cn.sysu.kcb.data.local.StickyNoteEntity
 import cn.sysu.kcb.data.prefs.UserSettings
 import cn.sysu.kcb.data.repo.SharePack
+import cn.sysu.kcb.domain.ExamTimetable
 import cn.sysu.kcb.domain.SemesterPick
 import cn.sysu.kcb.domain.SemesterRange
 import cn.sysu.kcb.domain.WeekMask
 import cn.sysu.kcb.notify.ClassAlarmScheduler
 import cn.sysu.kcb.ui.AppViewModel
 import cn.sysu.kcb.ui.course.CourseDetailSheet
+import cn.sysu.kcb.ui.exam.ExamDetailSheet
 import cn.sysu.kcb.ui.me.JoinWebDavShareDialog
 import cn.sysu.kcb.ui.theme.KcbFilterChip
 import cn.sysu.kcb.ui.theme.KcbTopBar
@@ -299,6 +301,7 @@ private fun FriendTimetablePane(
     val weeks = pack.weeks.filter { it.acadYearSemester == semester }
     val periods = pack.periods.filter { it.acadYearSemester == semester }
     val notes = pack.notes.filter { it.acadYearSemester == semester }
+    val exams = pack.exams.filter { it.acadYearSemester == semester }
     val semesterEntity = pack.semesters.firstOrNull { it.acadYearSemester == semester }
     val maxWeek = packMaxWeek(weeks, courses)
     val academicWeek = ClassAlarmScheduler.resolveWeek(
@@ -314,6 +317,7 @@ private fun FriendTimetablePane(
     var semesterMenu by remember { mutableStateOf(false) }
     var weekPicker by remember { mutableStateOf(false) }
     var viewingCourses by remember { mutableStateOf<List<CourseEntity>?>(null) }
+    var viewingExams by remember { mutableStateOf<List<ExamEntity>?>(null) }
     var viewingNote by remember { mutableStateOf<StickyNoteEntity?>(null) }
 
     LaunchedEffect(semesterOptions, viewerSemester, userPickedSemester) {
@@ -423,7 +427,7 @@ private fun FriendTimetablePane(
             TextButton(onClick = { weekPicker = true }) { Text("周次") }
         }
         Box(Modifier.weight(1f)) {
-            if (courses.isEmpty() && weeks.isEmpty() && periods.isEmpty() && notes.isEmpty()) {
+            if (courses.isEmpty() && weeks.isEmpty() && periods.isEmpty() && notes.isEmpty() && exams.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("该学期暂无课表", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                 }
@@ -439,6 +443,14 @@ private fun FriendTimetablePane(
                     ),
                     onCourses = { viewingCourses = it },
                     onEmpty = null,
+                    exams = ExamTimetable.placedExams(
+                        exams,
+                        academicWeek ?: selectedWeek,
+                        weeks,
+                        periods,
+                        semesterEntity?.startMillis ?: 0L,
+                    ),
+                    onExams = { viewingExams = it },
                     themeColor = themeColor,
                     notes = notes,
                     noteEditable = false,
@@ -472,6 +484,14 @@ private fun FriendTimetablePane(
                         weekStart = resolveWeekStart(weekNo, weekEntity, weeks, semesterEntity?.startMillis ?: 0L),
                         onCourses = { viewingCourses = it },
                         onEmpty = null,
+                        exams = ExamTimetable.placedExams(
+                            exams,
+                            weekNo,
+                            weeks,
+                            periods,
+                            semesterEntity?.startMillis ?: 0L,
+                        ),
+                        onExams = { viewingExams = it },
                         themeColor = themeColor,
                         notes = stickyNotesOnWeek(notes, weekNo),
                         noteEditable = false,
@@ -492,6 +512,13 @@ private fun FriendTimetablePane(
                         timetableBgDim = settings.timetableBgDim,
                     )
                 }
+            }
+            viewingExams?.let { group ->
+                ExamDetailSheet(
+                    exams = group,
+                    onDismiss = { viewingExams = null },
+                    bottomInset = sheetBottomInset,
+                )
             }
             viewingCourses?.let { group ->
                 CourseDetailSheet(
@@ -697,7 +724,7 @@ private fun examKey(exam: ExamEntity, index: Int): String =
     listOf(exam.acadYearSemester, exam.subjectName, exam.examDate, exam.startTime, index.toString()).joinToString("|")
 
 private fun packSemesterOptions(pack: SharePack): List<String> {
-    return (pack.courses.map { it.acadYearSemester } + pack.notes.map { it.acadYearSemester })
+    return (pack.courses.map { it.acadYearSemester } + pack.notes.map { it.acadYearSemester } + pack.exams.map { it.acadYearSemester })
         .filter { it.isNotBlank() }
         .distinct()
         .sortedByDescending { SemesterRange.ordinal(it) ?: Int.MIN_VALUE }

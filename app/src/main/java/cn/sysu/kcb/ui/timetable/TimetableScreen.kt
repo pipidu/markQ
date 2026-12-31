@@ -98,6 +98,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.sysu.kcb.KcbApp
 import cn.sysu.kcb.data.TimetableBackground
 import cn.sysu.kcb.data.local.CourseEntity
+import cn.sysu.kcb.data.local.ExamEntity
 import cn.sysu.kcb.data.local.PeriodEntity
 import cn.sysu.kcb.data.local.SemesterEntity
 import cn.sysu.kcb.data.local.StickyNoteEntity
@@ -108,7 +109,9 @@ import cn.sysu.kcb.data.repo.TimetableSnapshot
 import cn.sysu.kcb.domain.CourseCardText
 import cn.sysu.kcb.domain.CourseColors
 import cn.sysu.kcb.domain.CourseField
+import cn.sysu.kcb.domain.ExamTimetable
 import cn.sysu.kcb.domain.PlacedCourse
+import cn.sysu.kcb.domain.PlacedExam
 import cn.sysu.kcb.domain.ScheduleAdjustments
 import cn.sysu.kcb.domain.placedCourses
 import cn.sysu.kcb.domain.weekdayLabel
@@ -118,6 +121,7 @@ import cn.sysu.kcb.domain.WeekMask
 import cn.sysu.kcb.notify.ClassAlarmScheduler
 import cn.sysu.kcb.ui.AppViewModel
 import cn.sysu.kcb.ui.course.CourseDetailSheet
+import cn.sysu.kcb.ui.exam.ExamDetailSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -154,9 +158,10 @@ fun TimetableScreen(
             ?: settings.selectedSemester.takeIf { it.isNotBlank() }
             ?: SemesterRange.guessCurrent()
     }
-    val populatedIds by repo.populatedCourseSemesters.collectAsStateWithLifecycle(emptyList())
-    val populatedSemesters = remember(populatedIds) {
-        populatedIds.distinct().sortedByDescending { SemesterRange.ordinal(it) ?: Int.MIN_VALUE }
+    val populatedCourseIds by repo.populatedCourseSemesters.collectAsStateWithLifecycle(emptyList())
+    val populatedExamIds by repo.populatedExamSemesters.collectAsStateWithLifecycle(emptyList())
+    val populatedSemesters = remember(populatedCourseIds, populatedExamIds) {
+        (populatedCourseIds + populatedExamIds).distinct().sortedByDescending { SemesterRange.ordinal(it) ?: Int.MIN_VALUE }
     }
     val addableSemesters = remember(semesterAnchor, populatedSemesters) {
         SemesterRange.span(semesterAnchor, before = 8, after = 8)
@@ -196,6 +201,8 @@ fun TimetableScreen(
     var termOverview by rememberSaveable { mutableStateOf(false) }
     var viewingCourses by remember { mutableStateOf<List<CourseEntity>?>(null) }
     var viewingPlaced by remember { mutableStateOf<List<PlacedCourse>?>(null) }
+    var viewingExams by remember { mutableStateOf<List<ExamEntity>?>(null) }
+    val exams by repo.exams(semester).collectAsStateWithLifecycle(emptyList())
     var editingNote by remember { mutableStateOf<StickyNoteEntity?>(null) }
     val maxWeek = snapshot.weeks.maxOfOrNull { it.weekly } ?: 30
     val academicWeek = remember(snapshot.weeks, snapshot.semester?.startMillis) {
@@ -435,6 +442,7 @@ fun TimetableScreen(
                     val empty = loadedSnapshot != null &&
                         snapshot.courses.isEmpty() &&
                         snapshot.notes.isEmpty() &&
+                        exams.isEmpty() &&
                         !editing
                     if (termOverview) {
                         TimetableGrid(
@@ -455,6 +463,14 @@ fun TimetableScreen(
                             } else {
                                 null
                             },
+                            exams = ExamTimetable.placedExams(
+                                exams,
+                                academicWeek ?: selectedWeek,
+                                snapshot.weeks,
+                                snapshot.periods,
+                                snapshot.semester?.startMillis ?: 0L,
+                            ),
+                            onExams = { viewingExams = it },
                             themeColor = settings.themeColor,
                             notes = snapshot.notes,
                             noteEditable = !settings.stickyNotesLocked,
@@ -507,6 +523,14 @@ fun TimetableScreen(
                                 } else {
                                     null
                                 },
+                                exams = ExamTimetable.placedExams(
+                                    exams,
+                                    weekNo,
+                                    snapshot.weeks,
+                                    snapshot.periods,
+                                    snapshot.semester?.startMillis ?: 0L,
+                                ),
+                                onExams = { viewingExams = it },
                                 themeColor = settings.themeColor,
                                 notes = stickyNotesOnWeek(snapshot.notes, weekNo),
                                 placed = placedCourses(
@@ -566,6 +590,13 @@ fun TimetableScreen(
                         viewingPlaced = null
                         onEdit(course.id)
                     },
+                    bottomInset = sheetBottomInset,
+                )
+            }
+            viewingExams?.let { group ->
+                ExamDetailSheet(
+                    exams = group,
+                    onDismiss = { viewingExams = null },
                     bottomInset = sheetBottomInset,
                 )
             }
@@ -903,6 +934,8 @@ internal fun TimetableGrid(
     onCourses: (List<CourseEntity>) -> Unit,
     onPlacedCourses: ((List<PlacedCourse>) -> Unit)? = null,
     onEmpty: ((Int, Int) -> Unit)?,
+    exams: List<PlacedExam> = emptyList(),
+    onExams: ((List<ExamEntity>) -> Unit)? = null,
     themeColor: Long,
     notes: List<StickyNoteEntity> = emptyList(),
     noteEditable: Boolean = false,
@@ -956,6 +989,7 @@ internal fun TimetableGrid(
     }
     val cards = placed ?: courses.map { PlacedCourse(it) }
     val groups = remember(cards) { overlapGroups(cards) }
+    val examGroups = remember(exams) { examOverlapGroups(exams) }
     val vScroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(vScroll)) {
         val colW = (maxWidth - timeW) / 7
@@ -1242,6 +1276,44 @@ internal fun TimetableGrid(
                     }
                 }
             }
+            examGroups.forEach { group ->
+                val placedExam = group.first()
+                val exam = placedExam.exam
+                val startPeriod = group.minOf { it.startPeriod }
+                val endPeriod = group.maxOf { it.endPeriod }
+                val startIndex = rows.indexOfFirst { it.sectionNumber == startPeriod }.takeIf { it >= 0 }
+                    ?: (startPeriod - 1)
+                val span = (endPeriod - startPeriod + 1).coerceAtLeast(1)
+                Box(
+                    Modifier
+                        .padding(
+                            start = timeW + colW * (placedExam.dayOfWeek - 1) + 1.dp,
+                            top = headerH + periodH * startIndex + 1.dp,
+                        )
+                        .size(width = colW - 2.dp, height = periodH * span - 2.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(ExamTimetable.CARD_COLOR))
+                        .clickable { onExams?.invoke(group.map { it.exam }) }
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                ) {
+                    ExamCardBody(exam)
+                    if (group.size > 1) {
+                        Text(
+                            "${group.size}",
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color.Black.copy(alpha = 0.28f))
+                                .padding(horizontal = 3.dp, vertical = 1.dp),
+                            color = Color.White,
+                            fontSize = 8.sp,
+                            lineHeight = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = compactMeta,
+                        )
+                    }
+                }
+            }
             if (notes.isNotEmpty() && onNoteEdit != null) {
                 StickyNoteLayer(
                     notes = notes,
@@ -1264,6 +1336,85 @@ internal fun TimetableGrid(
                     onOpen = onOpenMark,
                 )
             }
+        }
+    }
+}
+
+private fun examOverlapGroups(exams: List<PlacedExam>): List<List<PlacedExam>> {
+    val result = mutableListOf<List<PlacedExam>>()
+    for ((_, dayExams) in exams.groupBy { it.dayOfWeek }) {
+        val remaining = dayExams
+            .sortedWith(compareBy({ it.startPeriod }, { it.endPeriod }, { it.exam.subjectName }, { it.exam.id }))
+            .toMutableList()
+        while (remaining.isNotEmpty()) {
+            val group = mutableListOf(remaining.removeAt(0))
+            var changed = true
+            while (changed) {
+                changed = false
+                val start = group.minOf { it.startPeriod }
+                val end = group.maxOf { it.endPeriod }
+                val hit = remaining.filter { it.startPeriod <= end && it.endPeriod >= start }
+                if (hit.isNotEmpty()) {
+                    remaining.removeAll(hit.toSet())
+                    group += hit
+                    changed = true
+                }
+            }
+            result += group
+        }
+    }
+    return result
+}
+
+@Composable
+private fun ExamCardBody(exam: ExamEntity) {
+    val place = displayPlace(exam.classroom)
+    val clock = listOf(exam.startTime, exam.endTime).filter { it.isNotBlank() }.joinToString("-")
+    SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val loose = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
+        fun measure(slot: String, content: @Composable () -> Unit) =
+            subcompose(slot, content).first().measure(loose.copy(maxWidth = width))
+        val kind = measure("kind") {
+            CourseLine("考试", compactMeta, Color.White, highlight = true, maxLines = 1, modifier = Modifier.fillMaxWidth())
+        }
+        val placeItem = if (place.isNotBlank()) {
+            measure("place") {
+                CourseLine(place, compactMeta, Color.White, highlight = false, modifier = Modifier.fillMaxWidth())
+            }
+        } else {
+            null
+        }
+        val clockItem = if (clock.isNotBlank()) {
+            measure("clock") {
+                CourseLine(clock, compactMeta, Color.White, highlight = false, maxLines = 1, modifier = Modifier.fillMaxWidth())
+            }
+        } else {
+            null
+        }
+        val reserved = kind.height + (placeItem?.height ?: 0) + (clockItem?.height ?: 0)
+        val nameLinePx = compactName.lineHeight.roundToPx().coerceAtLeast(1)
+        val nameBudget = (height - reserved).coerceAtLeast(0)
+        val nameMaxLines = if (nameBudget < nameLinePx) 0 else CourseCardText.nameMaxLines(nameBudget, nameLinePx, reservedPx = 0)
+        val name = if (nameMaxLines > 0) {
+            subcompose("name") {
+                CourseLine(exam.subjectName, compactName, Color.White, highlight = false, maxLines = nameMaxLines, modifier = Modifier.fillMaxWidth())
+            }.first().measure(loose.copy(maxWidth = width, maxHeight = nameBudget))
+        } else {
+            null
+        }
+        layout(width, height) {
+            var y = 0
+            fun placeAt(item: Placeable?) {
+                if (item == null) return
+                item.placeRelative(0, y)
+                y += item.height
+            }
+            placeAt(kind)
+            placeAt(name)
+            placeAt(placeItem)
+            placeAt(clockItem)
         }
     }
 }
