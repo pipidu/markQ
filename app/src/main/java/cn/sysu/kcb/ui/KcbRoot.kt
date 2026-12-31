@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -45,9 +44,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -257,9 +258,12 @@ private fun HomeTabs(
     onEdit: (Long) -> Unit,
     onAdd: (Int, Int, String) -> Unit,
 ) {
-    val tabNav = rememberNavController()
-    val current by tabNav.currentBackStackEntryAsState()
-    val route = current?.destination?.route ?: "timetable"
+    var route by rememberSaveable { mutableStateOf("timetable") }
+    var visited by rememberSaveable { mutableStateOf("timetable") }
+    fun openTab(next: String) {
+        route = next
+        if (next !in visited.split(',')) visited = "$visited,$next"
+    }
     val openTimetableAt by viewModel.openTimetableAt.collectAsStateWithLifecycle()
     val incoming by incomingIntents.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
@@ -274,18 +278,12 @@ private fun HomeTabs(
     }
     LaunchedEffect(openTimetableAt) {
         if (openTimetableAt == 0L) return@LaunchedEffect
-        tabNav.navigate("timetable") {
-            popUpTo("timetable") { inclusive = false }
-            launchSingleTop = true
-        }
+        openTab("timetable")
     }
     LaunchedEffect(incoming.first) {
         val data = incoming.second?.data?.toString().orEmpty()
         if (data.trim().startsWith("${MarkQLink.SCHEME}:", ignoreCase = true)) {
-            tabNav.navigate("markq") {
-                popUpTo("timetable")
-                launchSingleTop = true
-            }
+            openTab("markq")
         }
     }
     Scaffold(
@@ -298,31 +296,31 @@ private fun HomeTabs(
             ) {
                 NavigationBarItem(
                     selected = route == "timetable",
-                    onClick = { tabNav.navigate("timetable") { popUpTo("timetable"); launchSingleTop = true } },
+                    onClick = { openTab("timetable") },
                     icon = { Icon(Icons.Outlined.DateRange, contentDescription = "课表", modifier = Modifier.size(18.dp)) },
                     label = { Text("课表", fontSize = 10.sp, lineHeight = 12.sp) },
                 )
                 NavigationBarItem(
                     selected = route == "exam",
-                    onClick = { tabNav.navigate("exam") { popUpTo("timetable"); launchSingleTop = true } },
+                    onClick = { openTab("exam") },
                     icon = { Icon(Icons.AutoMirrored.Outlined.Assignment, contentDescription = "考试", modifier = Modifier.size(18.dp)) },
                     label = { Text("考试", fontSize = 10.sp, lineHeight = 12.sp) },
                 )
                 NavigationBarItem(
                     selected = route == "friends",
-                    onClick = { tabNav.navigate("friends") { popUpTo("timetable"); launchSingleTop = true } },
+                    onClick = { openTab("friends") },
                     icon = { Icon(Icons.Outlined.Groups, contentDescription = "好友", modifier = Modifier.size(18.dp)) },
                     label = { Text("好友", fontSize = 10.sp, lineHeight = 12.sp) },
                 )
                 NavigationBarItem(
                     selected = route == "markq",
-                    onClick = { tabNav.navigate("markq") { popUpTo("timetable"); launchSingleTop = true } },
+                    onClick = { openTab("markq") },
                     icon = { Icon(Icons.Outlined.CheckCircle, contentDescription = "MarkQ", modifier = Modifier.size(18.dp)) },
                     label = { Text("MarkQ", fontSize = 10.sp, lineHeight = 12.sp) },
                 )
                 NavigationBarItem(
                     selected = route == "me",
-                    onClick = { tabNav.navigate("me") { popUpTo("timetable"); launchSingleTop = true } },
+                    onClick = { openTab("me") },
                     icon = {
                         BadgedBox(badge = { if (hasUpdate && !meOpenedForUpdate) Badge() }) {
                             Icon(Icons.Outlined.Person, contentDescription = "我的", modifier = Modifier.size(18.dp))
@@ -333,16 +331,22 @@ private fun HomeTabs(
             }
         },
     ) { inner ->
-        NavHost(
-            navController = tabNav,
-            startDestination = "timetable",
-            modifier = Modifier.padding(inner),
-            enterTransition = { fadeIn(tween(200)) },
-            exitTransition = { fadeOut(tween(160)) },
-            popEnterTransition = { fadeIn(tween(200)) },
-            popExitTransition = { fadeOut(tween(160)) },
-        ) {
-            composable("timetable") {
+        Box(Modifier.padding(inner).fillMaxSize()) {
+            val shown = visited.split(',').filter { it.isNotBlank() }.toSet()
+            @Composable
+            fun TabPane(tab: String, content: @Composable () -> Unit) {
+                if (tab !in shown) return
+                val visible = route == tab
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .zIndex(if (visible) 1f else 0f)
+                        .graphicsLayer { alpha = if (visible) 1f else 0f },
+                ) {
+                    content()
+                }
+            }
+            TabPane("timetable") {
                 TimetableScreen(
                     viewModel = viewModel,
                     onEdit = onEdit,
@@ -350,21 +354,23 @@ private fun HomeTabs(
                     onLogin = onLogin,
                     onOpenMark = { id ->
                         pendingMarkId = id
-                        tabNav.navigate("markq") { popUpTo("timetable"); launchSingleTop = true }
+                        openTab("markq")
                     },
+                    active = route == "timetable",
                 )
             }
-            composable("exam") { ExamScreen(viewModel) }
-            composable("friends") { FriendScreen(viewModel, onSetupSync = onWebDav) }
-            composable("markq") {
+            TabPane("exam") { ExamScreen(viewModel) }
+            TabPane("friends") { FriendScreen(viewModel, onSetupSync = onWebDav, active = route == "friends") }
+            TabPane("markq") {
                 MarkQRoot(
                     incomingIntents = incomingIntents,
-                    onOpenSettings = { tabNav.navigate("me") { popUpTo("timetable"); launchSingleTop = true } },
+                    onOpenSettings = { openTab("me") },
                     pendingMarkId = pendingMarkId,
                     onPendingMarkConsumed = { pendingMarkId = null },
+                    active = route == "markq",
                 )
             }
-            composable("me") {
+            TabPane("me") {
                 MeScreen(
                     viewModel = viewModel,
                     onLogin = onLogin,
@@ -375,4 +381,5 @@ private fun HomeTabs(
             }
         }
     }
+    BackHandler(enabled = route != "timetable") { openTab("timetable") }
 }

@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -50,6 +52,7 @@ fun MarkQRoot(
     onOpenSettings: () -> Unit = {},
     pendingMarkId: String? = null,
     onPendingMarkConsumed: () -> Unit = {},
+    active: Boolean = true,
 ) {
     val main: MainViewModel = appViewModel()
     val settingsState by main.settingsState.collectAsStateWithLifecycle()
@@ -140,6 +143,10 @@ fun MarkQRoot(
                 navController = nav,
                 startDestination = start,
                 modifier = Modifier.padding(padding),
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None },
             ) {
                 composable("setup") { SetupScreen() }
                 composable("home") {
@@ -151,6 +158,7 @@ fun MarkQRoot(
                         onOpen = { id -> nav.navigate("editor?entryId=$id") },
                         onSettings = onOpenSettings,
                         onAddIndependent = { nav.navigate("editor?scope=independent") },
+                        active = active,
                     )
                 }
                 composable("settings") {

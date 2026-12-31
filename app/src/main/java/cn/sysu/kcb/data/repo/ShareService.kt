@@ -96,19 +96,27 @@ class ShareService(
     private fun encode(pack: SharePack) = json.encodeToString(SharePack.serializer(), pack)
 
     fun shareFile(file: File) {
+        shareStream(file, "application/json", "课程表D", "分享课表")
+    }
+
+    fun shareImage(file: File, subject: String, chooserTitle: String) {
+        shareStream(file, "image/png", subject, chooserTitle)
+    }
+
+    private fun shareStream(file: File, mime: String, subject: String, chooserTitle: String) {
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
             file,
         )
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/json"
+            type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "课程表D")
+            putExtra(Intent.EXTRA_SUBJECT, subject)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(intent, "分享课表").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent.createChooser(intent, chooserTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     suspend fun importJson(text: String): String {

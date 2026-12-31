@@ -64,7 +64,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val settings: StateFlow<UserSettings> = container.settings.settings.stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
-        UserSettings(),
+        container.settings.bootSettings(),
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)

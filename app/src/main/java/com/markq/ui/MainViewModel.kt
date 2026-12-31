@@ -30,12 +30,14 @@ class MainViewModel(
     private val updates: UpdateManager,
     private val app: Application,
 ) : ViewModel() {
+    private val boot = com.markq.MarkQRuntime.container.settings.bootSettings()
+
     val settingsState: StateFlow<MainSettingsState> = repo.settingsFlow
         .map { MainSettingsState(ready = true, settings = it) }
         .stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
-            MainSettingsState(),
+            MainSettingsState(ready = boot.first, settings = boot.second),
         )
 
     val settings: StateFlow<AppSettings> = settingsState
@@ -43,7 +45,7 @@ class MainViewModel(
         .stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
-            AppSettings(),
+            boot.second,
         )
 
     val update: StateFlow<UpdateUiState> = updates.state

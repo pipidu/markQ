@@ -39,13 +39,15 @@ class HomeViewModel(
     val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
     private val _saveHint = MutableStateFlow<String?>(null)
     val saveHint: StateFlow<String?> = _saveHint.asStateFlow()
+    private val _listsReady = MutableStateFlow(false)
+    val listsReady: StateFlow<Boolean> = _listsReady.asStateFlow()
 
     val availableTags: StateFlow<List<String>> = combine(
         repo.incompleteTagScopes,
         _scopeFilter,
     ) { rows, scope ->
         MarkScopeLists.tagsForScope(rows.map { it.tags to it.scope }, scope)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val entries: StateFlow<List<EntryWithAttachments>> = combine(
@@ -76,25 +78,25 @@ class HomeViewModel(
                     )
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val hasAnyMarks: StateFlow<Boolean> = combine(repo.activeScopes, _scopeFilter) { scopes, scope ->
         MarkScopeLists.hasScope(scopes, scope)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val hasCompleted: StateFlow<Boolean> = combine(repo.completedScopes, _scopeFilter) { scopes, scope ->
         MarkScopeLists.hasScope(scopes, scope)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val syncState: StateFlow<SyncUiState> = repo.syncState
     val pendingCount: StateFlow<Int> = repo.pendingUploadCount.stateIn(
         viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
+        SharingStarted.Eagerly,
         0,
     )
     val lastSyncEpochMs: StateFlow<Long> = repo.settingsFlow.map { it.lastSyncEpochMs }.stateIn(
         viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
+        SharingStarted.Eagerly,
         0L,
     )
 
@@ -112,6 +114,10 @@ class HomeViewModel(
                         _listFilter.value = MarkListFilter.All
                     }
                 }
+        }
+        viewModelScope.launch {
+            combine(repo.entries, repo.activeScopes, repo.completedScopes) { _, _, _ -> true }
+                .collect { _listsReady.value = true }
         }
     }
 

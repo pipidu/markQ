@@ -66,9 +66,135 @@ data class UserSettings(
 )
 
 class SettingsRepository(private val context: Context) {
-    val settings: Flow<UserSettings> = context.dataStore.data.map { it.toSettings() }
+    private val boot = context.applicationContext.getSharedPreferences("kcb_boot", Context.MODE_PRIVATE)
 
-    suspend fun snapshot(): UserSettings = context.dataStore.data.map { it.toSettings() }.first()
+    val settings: Flow<UserSettings> = context.dataStore.data.map { prefs ->
+        prefs.toSettings().also { writeBoot(it) }
+    }
+
+    fun bootSettings(): UserSettings {
+        if (!boot.getBoolean("ready", false)) return UserSettings()
+        return UserSettings(
+            themeColor = boot.getLong("themeColor", DEFAULT_THEME_COLOR),
+            themeMode = boot.getString("themeMode", THEME_MODE_SYSTEM) ?: THEME_MODE_SYSTEM,
+            reminderEnabled = boot.getBoolean("reminderEnabled", true),
+            reminderMinutes = boot.getInt("reminderMinutes", 15),
+            examReminderEnabled = boot.getBoolean("examReminderEnabled", true),
+            examReminderMinutes = boot.getInt("examReminderMinutes", 60),
+            reminderStyle = normalizeReminderStyle(boot.getString("reminderStyle", REMINDER_STYLE_PUSH)),
+            selectedSemester = boot.getString("selectedSemester", "").orEmpty(),
+            schoolId = boot.getString("schoolId", DEFAULT_SCHOOL_ID) ?: DEFAULT_SCHOOL_ID,
+            webdavUrl = boot.getString("webdavUrl", "").orEmpty(),
+            webdavUser = boot.getString("webdavUser", "").orEmpty(),
+            webdavNickname = boot.getString("webdavNickname", "").orEmpty(),
+            webdavAutoSync = boot.getBoolean("webdavAutoSync", true),
+            webdavWifiOnly = boot.getBoolean("webdavWifiOnly", true),
+            webdavLastSyncAt = boot.getLong("webdavLastSyncAt", 0L),
+            webdavLastMessage = boot.getString("webdavLastMessage", "").orEmpty(),
+            webdavLastUploadedNickname = boot.getString("webdavLastUploadedNickname", "").orEmpty(),
+            webdavMigrationMode = boot.getBoolean("webdavMigrationMode", false),
+            updateUseMirror = boot.getBoolean("updateUseMirror", true),
+            updateUseMirror2 = boot.getBoolean("updateUseMirror2", true),
+            updateUseCos = boot.getBoolean("updateUseCos", true),
+            selectedFriendId = boot.getString("selectedFriendId", "").orEmpty(),
+            periodHeightDp = boot.getInt("periodHeightDp", DEFAULT_PERIOD_HEIGHT_DP)
+                .coerceIn(MIN_PERIOD_HEIGHT_DP, MAX_PERIOD_HEIGHT_DP),
+            friendPeriodHeightDp = boot.getInt("friendPeriodHeightDp", DEFAULT_PERIOD_HEIGHT_DP)
+                .coerceIn(MIN_PERIOD_HEIGHT_DP, MAX_PERIOD_HEIGHT_DP),
+            topBarHeightDp = boot.getInt("topBarHeightDp", DEFAULT_TOP_BAR_HEIGHT_DP)
+                .coerceIn(MIN_TOP_BAR_HEIGHT_DP, MAX_TOP_BAR_HEIGHT_DP),
+            bottomBarHeightDp = boot.getInt("bottomBarHeightDp", DEFAULT_BOTTOM_BAR_HEIGHT_DP)
+                .coerceIn(MIN_BOTTOM_BAR_HEIGHT_DP, MAX_BOTTOM_BAR_HEIGHT_DP),
+            todayHighlightEnabled = boot.getBoolean("todayHighlightEnabled", true),
+            todayHighlightColor = boot.getLong("todayHighlightColor", 0L),
+            todayHighlightAlpha = boot.getInt("todayHighlightAlpha", DEFAULT_TODAY_HIGHLIGHT_ALPHA)
+                .coerceIn(MIN_TODAY_HIGHLIGHT_ALPHA, MAX_TODAY_HIGHLIGHT_ALPHA),
+            todayHighlightBarDp = boot.getInt("todayHighlightBarDp", DEFAULT_TODAY_HIGHLIGHT_BAR_DP)
+                .coerceIn(MIN_TODAY_HIGHLIGHT_BAR_DP, MAX_TODAY_HIGHLIGHT_BAR_DP),
+            periodHighlightEnabled = boot.getBoolean("periodHighlightEnabled", true),
+            periodHighlightColor = boot.getLong("periodHighlightColor", 0L),
+            periodHighlightAlpha = boot.getInt("periodHighlightAlpha", DEFAULT_TODAY_HIGHLIGHT_ALPHA)
+                .coerceIn(MIN_TODAY_HIGHLIGHT_ALPHA, MAX_TODAY_HIGHLIGHT_ALPHA),
+            periodHighlightBarDp = boot.getInt("periodHighlightBarDp", DEFAULT_TODAY_HIGHLIGHT_BAR_DP)
+                .coerceIn(MIN_TODAY_HIGHLIGHT_BAR_DP, MAX_TODAY_HIGHLIGHT_BAR_DP),
+            friendTodayHighlightEnabled = boot.getBoolean("friendTodayHighlightEnabled", true),
+            friendTodayHighlightColor = boot.getLong("friendTodayHighlightColor", 0L),
+            friendTodayHighlightAlpha = boot.getInt("friendTodayHighlightAlpha", DEFAULT_TODAY_HIGHLIGHT_ALPHA)
+                .coerceIn(MIN_TODAY_HIGHLIGHT_ALPHA, MAX_TODAY_HIGHLIGHT_ALPHA),
+            friendTodayHighlightBarDp = boot.getInt("friendTodayHighlightBarDp", DEFAULT_TODAY_HIGHLIGHT_BAR_DP)
+                .coerceIn(MIN_TODAY_HIGHLIGHT_BAR_DP, MAX_TODAY_HIGHLIGHT_BAR_DP),
+            friendPeriodHighlightEnabled = boot.getBoolean("friendPeriodHighlightEnabled", true),
+            friendPeriodHighlightColor = boot.getLong("friendPeriodHighlightColor", 0L),
+            friendPeriodHighlightAlpha = boot.getInt("friendPeriodHighlightAlpha", DEFAULT_TODAY_HIGHLIGHT_ALPHA)
+                .coerceIn(MIN_TODAY_HIGHLIGHT_ALPHA, MAX_TODAY_HIGHLIGHT_ALPHA),
+            friendPeriodHighlightBarDp = boot.getInt("friendPeriodHighlightBarDp", DEFAULT_TODAY_HIGHLIGHT_BAR_DP)
+                .coerceIn(MIN_TODAY_HIGHLIGHT_BAR_DP, MAX_TODAY_HIGHLIGHT_BAR_DP),
+            gapDividerEnabled = boot.getBoolean("gapDividerEnabled", false),
+            gapDividerMinutes = boot.getInt("gapDividerMinutes", DEFAULT_GAP_DIVIDER_MINUTES),
+            timetableBgColor = boot.getLong("timetableBgColor", 0L),
+            timetableBgImageRev = boot.getLong("timetableBgImageRev", 0L),
+            timetableBgDim = boot.getInt("timetableBgDim", DEFAULT_TIMETABLE_BG_DIM)
+                .coerceIn(MIN_TIMETABLE_BG_DIM, MAX_TIMETABLE_BG_DIM),
+            stickyNotesLocked = boot.getBoolean("stickyNotesLocked", false),
+        )
+    }
+
+    private fun writeBoot(settings: UserSettings) {
+        boot.edit()
+            .putBoolean("ready", true)
+            .putLong("themeColor", settings.themeColor)
+            .putString("themeMode", settings.themeMode)
+            .putBoolean("reminderEnabled", settings.reminderEnabled)
+            .putInt("reminderMinutes", settings.reminderMinutes)
+            .putBoolean("examReminderEnabled", settings.examReminderEnabled)
+            .putInt("examReminderMinutes", settings.examReminderMinutes)
+            .putString("reminderStyle", settings.reminderStyle)
+            .putString("selectedSemester", settings.selectedSemester)
+            .putString("schoolId", settings.schoolId)
+            .putString("webdavUrl", settings.webdavUrl)
+            .putString("webdavUser", settings.webdavUser)
+            .putString("webdavNickname", settings.webdavNickname)
+            .putBoolean("webdavAutoSync", settings.webdavAutoSync)
+            .putBoolean("webdavWifiOnly", settings.webdavWifiOnly)
+            .putLong("webdavLastSyncAt", settings.webdavLastSyncAt)
+            .putString("webdavLastMessage", settings.webdavLastMessage)
+            .putString("webdavLastUploadedNickname", settings.webdavLastUploadedNickname)
+            .putBoolean("webdavMigrationMode", settings.webdavMigrationMode)
+            .putBoolean("updateUseMirror", settings.updateUseMirror)
+            .putBoolean("updateUseMirror2", settings.updateUseMirror2)
+            .putBoolean("updateUseCos", settings.updateUseCos)
+            .putString("selectedFriendId", settings.selectedFriendId)
+            .putInt("periodHeightDp", settings.periodHeightDp)
+            .putInt("friendPeriodHeightDp", settings.friendPeriodHeightDp)
+            .putInt("topBarHeightDp", settings.topBarHeightDp)
+            .putInt("bottomBarHeightDp", settings.bottomBarHeightDp)
+            .putBoolean("todayHighlightEnabled", settings.todayHighlightEnabled)
+            .putLong("todayHighlightColor", settings.todayHighlightColor)
+            .putInt("todayHighlightAlpha", settings.todayHighlightAlpha)
+            .putInt("todayHighlightBarDp", settings.todayHighlightBarDp)
+            .putBoolean("periodHighlightEnabled", settings.periodHighlightEnabled)
+            .putLong("periodHighlightColor", settings.periodHighlightColor)
+            .putInt("periodHighlightAlpha", settings.periodHighlightAlpha)
+            .putInt("periodHighlightBarDp", settings.periodHighlightBarDp)
+            .putBoolean("friendTodayHighlightEnabled", settings.friendTodayHighlightEnabled)
+            .putLong("friendTodayHighlightColor", settings.friendTodayHighlightColor)
+            .putInt("friendTodayHighlightAlpha", settings.friendTodayHighlightAlpha)
+            .putInt("friendTodayHighlightBarDp", settings.friendTodayHighlightBarDp)
+            .putBoolean("friendPeriodHighlightEnabled", settings.friendPeriodHighlightEnabled)
+            .putLong("friendPeriodHighlightColor", settings.friendPeriodHighlightColor)
+            .putInt("friendPeriodHighlightAlpha", settings.friendPeriodHighlightAlpha)
+            .putInt("friendPeriodHighlightBarDp", settings.friendPeriodHighlightBarDp)
+            .putBoolean("gapDividerEnabled", settings.gapDividerEnabled)
+            .putInt("gapDividerMinutes", settings.gapDividerMinutes)
+            .putLong("timetableBgColor", settings.timetableBgColor)
+            .putLong("timetableBgImageRev", settings.timetableBgImageRev)
+            .putInt("timetableBgDim", settings.timetableBgDim)
+            .putBoolean("stickyNotesLocked", settings.stickyNotesLocked)
+            .apply()
+    }
+
+    suspend fun snapshot(): UserSettings =
+        context.dataStore.data.map { it.toSettings() }.first().also { writeBoot(it) }
 
     suspend fun ensureFriendPeriodHeight() {
         context.dataStore.edit { prefs ->

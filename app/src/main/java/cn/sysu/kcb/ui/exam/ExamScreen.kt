@@ -14,14 +14,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -33,19 +38,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.sysu.kcb.KcbApp
+import cn.sysu.kcb.data.local.ExamEntity
+import cn.sysu.kcb.data.local.ExamWeekEntity
 import cn.sysu.kcb.domain.SemesterRange
 import cn.sysu.kcb.ui.AppViewModel
+import cn.sysu.kcb.ui.share.shareExamImage
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -67,10 +78,17 @@ fun ExamScreen(viewModel: AppViewModel) {
         examSemesterIds.distinct()
             .sortedByDescending { SemesterRange.ordinal(it) ?: Int.MIN_VALUE }
     }
-    var examSemester by rememberSaveable { mutableStateOf("") }
+    var examSemester by rememberSaveable { mutableStateOf(selectedSemester) }
     var userPickedSemester by rememberSaveable { mutableStateOf(false) }
     var selectedWeekId by rememberSaveable { mutableStateOf("all") }
     var semesterMenu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
+    val themeColor by remember {
+        viewModel.settings.map { it.themeColor }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(viewModel.settings.value.themeColor)
+    var shareBusy by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedSemester, semesters, examSemesterIds, userPickedSemester, semesterOptions) {
         if (userPickedSemester && examSemester.isNotBlank()) return@LaunchedEffect
@@ -86,8 +104,11 @@ fun ExamScreen(viewModel: AppViewModel) {
 
     val examWeekFlow = remember(examSemester) { repo.examWeeks(examSemester) }
     val examFlow = remember(examSemester) { repo.exams(examSemester) }
-    val examWeeks by examWeekFlow.collectAsStateWithLifecycle(emptyList())
-    val exams by examFlow.collectAsStateWithLifecycle(emptyList())
+    val examWeeksOrNull by examWeekFlow.collectAsStateWithLifecycle(null as List<ExamWeekEntity>?)
+    val examsOrNull by examFlow.collectAsStateWithLifecycle(null as List<ExamEntity>?)
+    val examWeeks = examWeeksOrNull.orEmpty()
+    val exams = examsOrNull.orEmpty()
+    val examsReady = examWeeksOrNull != null && examsOrNull != null
 
     LaunchedEffect(examSemester) {
         selectedWeekId = "all"
@@ -133,12 +154,44 @@ fun ExamScreen(viewModel: AppViewModel) {
                         }
                     }
                 }
+                IconButton(
+                    onClick = {
+                        if (shareBusy || !examsReady) return@IconButton
+                        shareBusy = true
+                        val weekLabel = if (selectedWeekId == "all") {
+                            "全部考试"
+                        } else {
+                            examWeeks.firstOrNull { it.examWeekId == selectedWeekId }?.examWeekName ?: "考试"
+                        }
+                        scope.launch {
+                            runCatching {
+                                shareExamImage(
+                                    context = context,
+                                    title = "考试安排",
+                                    subtitle = listOf(examSemester, weekLabel).filter { it.isNotBlank() }.joinToString(" · "),
+                                    exams = visible,
+                                    themeColor = themeColor,
+                                    scheme = scheme,
+                                )
+                            }
+                            shareBusy = false
+                        }
+                    },
+                    enabled = examsReady && !shareBusy,
+                ) {
+                    Icon(
+                        Icons.Outlined.Share,
+                        contentDescription = "分享考试图片",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         },
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
             AnimatedVisibility(
-                visible = examWeeks.isNotEmpty(),
+                visible = examsReady && examWeeks.isNotEmpty(),
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
@@ -163,7 +216,9 @@ fun ExamScreen(viewModel: AppViewModel) {
                     }
                 }
             }
-            if (visible.isEmpty()) {
+            if (!examsReady) {
+                Box(Modifier.fillMaxSize())
+            } else if (visible.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         when {

@@ -27,6 +27,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -47,11 +48,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -60,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.sysu.kcb.KcbApp
 import cn.sysu.kcb.data.local.CourseEntity
 import cn.sysu.kcb.data.local.ExamEntity
+import cn.sysu.kcb.data.local.FriendPackEntity
 import cn.sysu.kcb.data.local.StickyNoteEntity
 import cn.sysu.kcb.data.prefs.UserSettings
 import cn.sysu.kcb.data.repo.SharePack
@@ -80,8 +84,11 @@ import cn.sysu.kcb.ui.timetable.WeekPickerDialog
 import cn.sysu.kcb.ui.timetable.WeekRangeText
 import cn.sysu.kcb.ui.timetable.WeekTitleText
 import cn.sysu.kcb.ui.timetable.resolveWeekStart
+import cn.sysu.kcb.ui.share.shareExamImage
+import cn.sysu.kcb.ui.share.shareTimetableImage
 import cn.sysu.kcb.ui.timetable.stickyNotesOnWeek
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
@@ -90,7 +97,7 @@ import kotlin.math.max
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FriendScreen(viewModel: AppViewModel, onSetupSync: () -> Unit) {
+fun FriendScreen(viewModel: AppViewModel, onSetupSync: () -> Unit, active: Boolean = true) {
     val settings by remember {
         viewModel.settings
             .map { it.copy(webdavLastSyncAt = 0L, webdavLastMessage = "") }
@@ -103,7 +110,10 @@ fun FriendScreen(viewModel: AppViewModel, onSetupSync: () -> Unit) {
     }.collectAsStateWithLifecycle(viewModel.settings.value.webdavLastSyncAt)
     val webdavBusy by viewModel.webdavBusy.collectAsStateWithLifecycle()
     val nickError by viewModel.webdavNicknameError.collectAsStateWithLifecycle()
-    val friends by KcbApp.instance.container.friends.observe().collectAsStateWithLifecycle(emptyList())
+    val friendsOrNull by KcbApp.instance.container.friends.observe()
+        .collectAsStateWithLifecycle(null as List<FriendPackEntity>?)
+    val friends = friendsOrNull.orEmpty()
+    val friendsReady = friendsOrNull != null
     val localSemesters by KcbApp.instance.container.timetable.semesters.collectAsStateWithLifecycle(emptyList())
     val viewerSemester = remember(settings.selectedSemester, localSemesters) {
         SemesterPick.viewerCurrent(
@@ -112,9 +122,12 @@ fun FriendScreen(viewModel: AppViewModel, onSetupSync: () -> Unit) {
         )
     }
     var pane by rememberSaveable { mutableStateOf("timetable") }
-    var selectedId by rememberSaveable { mutableStateOf("") }
+    var selectedId by rememberSaveable { mutableStateOf(settings.selectedFriendId) }
     var userPickedFriend by rememberSaveable { mutableStateOf(false) }
     var joinOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(active) {
+        if (!active) joinOpen = false
+    }
 
     val canSync = settings.webdavUrl.isNotBlank() && settings.webdavNickname.isNotBlank()
 
@@ -124,7 +137,8 @@ fun FriendScreen(viewModel: AppViewModel, onSetupSync: () -> Unit) {
         }
     }
 
-    LaunchedEffect(friends, settings.selectedFriendId, userPickedFriend) {
+    LaunchedEffect(friends, friendsReady, settings.selectedFriendId, userPickedFriend) {
+        if (!friendsReady) return@LaunchedEffect
         if (friends.isEmpty()) {
             selectedId = ""
             return@LaunchedEffect
@@ -225,6 +239,7 @@ fun FriendScreen(viewModel: AppViewModel, onSetupSync: () -> Unit) {
                 }
             }
             when {
+                !friendsReady -> Box(Modifier.fillMaxSize())
                 selected == null -> FriendEmpty(
                     configured = canSync,
                     busy = webdavBusy,
@@ -235,8 +250,8 @@ fun FriendScreen(viewModel: AppViewModel, onSetupSync: () -> Unit) {
                 pack == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("这份好友课表无法读取", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                 }
-                pane == "exam" -> FriendExamPane(pack, viewerSemester, selected.id)
-                else -> FriendTimetablePane(pack, settings, viewerSemester, selected.id)
+                pane == "exam" -> FriendExamPane(pack, viewerSemester, selected.id, selected.nickname)
+                else -> FriendTimetablePane(pack, settings, viewerSemester, selected.id, selected.nickname)
             }
         }
     }
@@ -299,6 +314,7 @@ private fun FriendTimetablePane(
     settings: UserSettings,
     viewerSemester: String,
     friendKey: String,
+    friendName: String,
 ) {
     val themeColor = settings.themeColor
     val semesterOptions = remember(pack) { packSemesterOptions(pack) }
@@ -330,6 +346,10 @@ private fun FriendTimetablePane(
     var viewingCourses by remember { mutableStateOf<List<CourseEntity>?>(null) }
     var viewingExams by remember { mutableStateOf<List<ExamEntity>?>(null) }
     var viewingNote by remember { mutableStateOf<StickyNoteEntity?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
+    var shareBusy by remember { mutableStateOf(false) }
 
     LaunchedEffect(semesterOptions, viewerSemester, userPickedSemester) {
         if (userPickedSemester && semester in semesterOptions) return@LaunchedEffect
@@ -435,6 +455,66 @@ private fun FriendTimetablePane(
                 }
             }
             TextButton(onClick = { weekPicker = true }) { Text("周次") }
+            IconButton(
+                onClick = {
+                    if (shareBusy) return@IconButton
+                    val weekNo = if (termOverview) {
+                        academicWeek ?: selectedWeek.coerceAtLeast(1)
+                    } else {
+                        selectedWeek.coerceAtLeast(1)
+                    }
+                    val weekEntity = weeks.firstOrNull { it.weekly == weekNo }
+                    val weekStart = resolveWeekStart(
+                        weekNo,
+                        weekEntity,
+                        weeks,
+                        semesterEntity?.startMillis ?: 0L,
+                    )
+                    val placed = if (termOverview) {
+                        courses.map { cn.sysu.kcb.domain.PlacedCourse(it) }
+                    } else {
+                        courses.filter { WeekMask.has(it.weeksMask, weekNo) }
+                            .map { cn.sysu.kcb.domain.PlacedCourse(it) }
+                    }
+                    val placedExam = ExamTimetable.placedExams(
+                        exams,
+                        weekNo,
+                        weeks,
+                        periods,
+                        semesterEntity?.startMillis ?: 0L,
+                    )
+                    shareBusy = true
+                    scope.launch {
+                        runCatching {
+                            shareTimetableImage(
+                                context = context,
+                                title = "${friendName}的课表",
+                                subtitle = buildString {
+                                    append(semester.ifBlank { "课表" })
+                                    if (!termOverview) append(" · 第${weekNo}周")
+                                    if (weekStart != null) {
+                                        append("  ")
+                                        append(weekStart)
+                                        append(" 至 ")
+                                        append(weekStart.plusDays(6))
+                                    }
+                                },
+                                periods = periods,
+                                placed = placed,
+                                exams = placedExam,
+                                weekStart = weekStart,
+                                themeColor = themeColor,
+                                periodHeightDp = settings.friendPeriodHeightDp,
+                                scheme = scheme,
+                            )
+                        }
+                        shareBusy = false
+                    }
+                },
+                enabled = !shareBusy,
+            ) {
+                Icon(Icons.Outlined.Share, contentDescription = "分享课表图片", modifier = Modifier.size(20.dp))
+            }
         }
         Box(Modifier.weight(1f)) {
             if (courses.isEmpty() && weeks.isEmpty() && periods.isEmpty() && notes.isEmpty() && exams.isEmpty()) {
@@ -592,7 +672,7 @@ private fun FriendTimetablePane(
 }
 
 @Composable
-private fun FriendExamPane(pack: SharePack, viewerSemester: String, friendKey: String) {
+private fun FriendExamPane(pack: SharePack, viewerSemester: String, friendKey: String, friendName: String) {
     val allExams = pack.exams
     val semesterOptions = remember(pack) {
         allExams.map { it.acadYearSemester }
@@ -606,6 +686,10 @@ private fun FriendExamPane(pack: SharePack, viewerSemester: String, friendKey: S
     var userPickedExamSemester by remember(friendKey, pack.exportedAt, viewerSemester) { mutableStateOf(false) }
     var selectedWeekId by rememberSaveable(examSemester, pack.exportedAt) { mutableStateOf("all") }
     var semesterMenu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
+    var shareBusy by remember { mutableStateOf(false) }
     val examWeeks = remember(pack, examSemester) { pack.examWeeks.filter { it.acadYearSemester == examSemester } }
     val exams = remember(allExams, examSemester) { allExams.filter { it.acadYearSemester == examSemester } }
     val visible = remember(exams, selectedWeekId) {
@@ -650,6 +734,33 @@ private fun FriendExamPane(pack: SharePack, viewerSemester: String, friendKey: S
                         )
                     }
                 }
+            }
+            IconButton(
+                onClick = {
+                    if (shareBusy) return@IconButton
+                    val weekLabel = if (selectedWeekId == "all") {
+                        "全部考试"
+                    } else {
+                        examWeeks.firstOrNull { it.examWeekId == selectedWeekId }?.examWeekName ?: "考试"
+                    }
+                    shareBusy = true
+                    scope.launch {
+                        runCatching {
+                            shareExamImage(
+                                context = context,
+                                title = "${friendName}的考试",
+                                subtitle = listOf(examSemester, weekLabel).filter { it.isNotBlank() }.joinToString(" · "),
+                                exams = visible,
+                                themeColor = 0xFF1B7A4E,
+                                scheme = scheme,
+                            )
+                        }
+                        shareBusy = false
+                    }
+                },
+                enabled = !shareBusy,
+            ) {
+                Icon(Icons.Outlined.Share, contentDescription = "分享考试图片", modifier = Modifier.size(20.dp))
             }
         }
         AnimatedVisibility(

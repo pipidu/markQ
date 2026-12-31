@@ -48,6 +48,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -67,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -124,10 +126,12 @@ import cn.sysu.kcb.notify.ClassAlarmScheduler
 import cn.sysu.kcb.ui.AppViewModel
 import cn.sysu.kcb.ui.course.CourseDetailSheet
 import cn.sysu.kcb.ui.exam.ExamDetailSheet
+import cn.sysu.kcb.ui.share.shareTimetableImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import java.time.LocalDate
@@ -144,6 +148,7 @@ fun TimetableScreen(
     onAdd: (Int, Int, String) -> Unit,
     onLogin: () -> Unit,
     onOpenMark: (String) -> Unit = {},
+    active: Boolean = true,
 ) {
     val settings by remember {
         viewModel.settings
@@ -205,7 +210,9 @@ fun TimetableScreen(
     var viewingPlaced by remember { mutableStateOf<List<PlacedCourse>?>(null) }
     var viewingExams by remember { mutableStateOf<List<ExamEntity>?>(null) }
     val examFlow = remember(semester) { repo.exams(semester) }
-    val exams by examFlow.collectAsStateWithLifecycle(emptyList())
+    val examsOrNull by examFlow.collectAsStateWithLifecycle(null as List<ExamEntity>?)
+    val exams = examsOrNull.orEmpty()
+    val examsReady = examsOrNull != null
     var editingNote by remember { mutableStateOf<StickyNoteEntity?>(null) }
     val maxWeek = snapshot.weeks.maxOfOrNull { it.weekly } ?: 30
     val academicWeek = remember(snapshot.weeks, snapshot.semester?.startMillis) {
@@ -256,6 +263,83 @@ fun TimetableScreen(
         .calculateBottomPadding()
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.importJsonFromUri(uri)
+    }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
+    var shareBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(active) {
+        if (!active) {
+            moreMenu = false
+            semesterMenu = false
+            weekPicker = false
+            addSemesterOpen = false
+            suspendOpen = false
+            adjustOpen = false
+            viewingCourses = null
+            viewingPlaced = null
+            viewingExams = null
+            editingNote = null
+        }
+    }
+    fun shareCurrentTimetable() {
+        if (shareBusy || loadedSnapshot == null || !examsReady) return
+        val weekNo = if (termOverview) {
+            academicWeek ?: selectedWeek.coerceAtLeast(1)
+        } else {
+            selectedWeek.coerceAtLeast(1)
+        }
+        val weekEntity = snapshot.weeks.firstOrNull { it.weekly == weekNo }
+        val weekStart = resolveWeekStart(
+            weekNo,
+            weekEntity,
+            snapshot.weeks,
+            snapshot.semester?.startMillis ?: 0L,
+        )
+        val placed = if (termOverview) {
+            snapshot.courses.map { PlacedCourse(it) }
+        } else {
+            placedCourses(
+                snapshot.courses,
+                weekNo,
+                ScheduleAdjustments(snapshot.suspensions, snapshot.moves, snapshot.patches),
+            )
+        }
+        val placedExam = ExamTimetable.placedExams(
+            exams,
+            weekNo,
+            snapshot.weeks,
+            snapshot.periods,
+            snapshot.semester?.startMillis ?: 0L,
+        )
+        val title = if (termOverview) "学期课表" else "第${weekNo}周课表"
+        val subtitle = buildString {
+            append(semester.ifBlank { "课表" })
+            if (weekStart != null) {
+                append("  ")
+                append(weekStart)
+                append(" 至 ")
+                append(weekStart.plusDays(6))
+            }
+        }
+        shareBusy = true
+        scope.launch {
+            runCatching {
+                shareTimetableImage(
+                    context = context,
+                    title = title,
+                    subtitle = subtitle,
+                    periods = snapshot.periods,
+                    placed = placed,
+                    exams = placedExam,
+                    weekStart = weekStart,
+                    themeColor = settings.themeColor,
+                    periodHeightDp = settings.periodHeightDp,
+                    scheme = scheme,
+                )
+            }
+            shareBusy = false
+        }
     }
 
     Scaffold(
@@ -342,6 +426,14 @@ fun TimetableScreen(
                         Icon(Icons.Default.MoreVert, contentDescription = "更多")
                     }
                     DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("分享课表图片") },
+                                leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                                onClick = {
+                                    moreMenu = false
+                                    shareCurrentTimetable()
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text(if (termOverview) "查看周课表" else "学期总课表") },
                                 leadingIcon = {
@@ -447,7 +539,14 @@ fun TimetableScreen(
                         snapshot.notes.isEmpty() &&
                         exams.isEmpty() &&
                         !editing
-                    if (termOverview) {
+                    val gridReady = loadedSnapshot != null && examsReady && selectedWeek > 0
+                    if (!gridReady) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surface),
+                        )
+                    } else if (termOverview) {
                         TimetableGrid(
                             periods = snapshot.periods,
                             courses = snapshot.courses,

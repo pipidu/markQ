@@ -13,6 +13,7 @@ Supported academic-affairs import: 中山大学, 广州大学, 北京师范大�
 ### 课表 / 考试 / 好友
 
 - 「课表」 shows the current semester week grid. Imported exams for that week are drawn on the matching weekday and span period cells by the exam’s real start/end clock times, so a 09:30–11:30 exam starts and ends inside the matching cells. Exam cards show the full clock time and place first; the subject name uses leftover space. Stored period numbers are used only when the clock is missing. Tapping an exam card shows its subject, time, and place. 「考试」 still lists imported exams. 「好友」 shows other nicknames’ timetables from the same timetable WebDAV folder, including their exams on the week grid.
+- Share the current timetable week (or term overview) and the current exam list as a PNG through the system share sheet. 「课表」 more-menu has 分享课表图片. 「考试」 top bar has a share button. Friend timetable and exam panes can share the same way. JSON export in 「我的」 stays.
 - Import timetable and exams from 「我的 → 课程表 → 账号」 after choosing a school and logging in. 「我的 → 通用 → 数据」 can import the selected semester, all semesters, JSON, or WakeUp.
 - Timetable nickname and MarkQ nickname are stored separately. Migration mode is off by default; it is turned on by hand on the timetable WebDAV card, and can rename the timetable nickname to one already on the disk. Saving timetable WebDAV settings in migration mode syncs friends once.
 - People management keeps 课程表 and MarkQ apart. Deleting a nickname on one side does not touch the other.

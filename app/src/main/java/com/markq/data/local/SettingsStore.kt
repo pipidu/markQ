@@ -64,7 +64,9 @@ data class AppSettings(
 }
 
 class SettingsStore(context: Context) {
-    private val dataStore = context.applicationContext.settingsDataStore
+    private val appContext = context.applicationContext
+    private val dataStore = appContext.settingsDataStore
+    private val boot = appContext.getSharedPreferences("markq_boot", Context.MODE_PRIVATE)
 
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
         AppSettings(
@@ -86,10 +88,51 @@ class SettingsStore(context: Context) {
                 ?: com.markq.core.MarkPrivateDav.DEFAULT_DIR,
             privateUsername = prefs[PRIVATE_USERNAME].orEmpty(),
             privatePassword = prefs[PRIVATE_PASSWORD].orEmpty(),
+        ).also { writeBoot(it) }
+    }
+
+    fun bootSettings(): Pair<Boolean, AppSettings> {
+        if (!boot.getBoolean("ready", false)) return false to AppSettings()
+        return true to AppSettings(
+            nickname = boot.getString("nickname", "").orEmpty(),
+            webdavUrl = boot.getString("webdavUrl", "").orEmpty(),
+            remoteDir = boot.getString("remoteDir", "").orEmpty(),
+            lastSyncEpochMs = boot.getLong("lastSyncEpochMs", 0L),
+            backgroundSync = boot.getBoolean("backgroundSync", true),
+            githubUpdateMirror = boot.getBoolean("githubUpdateMirror", true),
+            linkBaseUrl = boot.getString("linkBaseUrl", "").orEmpty()
+                .ifBlank { com.markq.core.MarkQLink.DEFAULT_LINK_BASE },
+            barColor = boot.getString("barColor", com.markq.core.UiThemeDefaults.BAR)
+                ?: com.markq.core.UiThemeDefaults.BAR,
+            backgroundColor = boot.getString("backgroundColor", com.markq.core.UiThemeDefaults.BACKGROUND)
+                ?: com.markq.core.UiThemeDefaults.BACKGROUND,
+            fabColor = boot.getString("fabColor", com.markq.core.UiThemeDefaults.FAB)
+                ?: com.markq.core.UiThemeDefaults.FAB,
+            privateUrl = boot.getString("privateUrl", "").orEmpty(),
+            privateDir = boot.getString("privateDir", "").orEmpty()
+                .ifBlank { com.markq.core.MarkPrivateDav.DEFAULT_DIR },
         )
     }
 
-    suspend fun current(): AppSettings = settings.first()
+    private fun writeBoot(settings: AppSettings) {
+        boot.edit()
+            .putBoolean("ready", true)
+            .putString("nickname", settings.nickname)
+            .putString("webdavUrl", settings.webdavUrl)
+            .putString("remoteDir", settings.remoteDir)
+            .putLong("lastSyncEpochMs", settings.lastSyncEpochMs)
+            .putBoolean("backgroundSync", settings.backgroundSync)
+            .putBoolean("githubUpdateMirror", settings.githubUpdateMirror)
+            .putString("linkBaseUrl", settings.linkBaseUrl)
+            .putString("barColor", settings.barColor)
+            .putString("backgroundColor", settings.backgroundColor)
+            .putString("fabColor", settings.fabColor)
+            .putString("privateUrl", settings.privateUrl)
+            .putString("privateDir", settings.privateDir)
+            .apply()
+    }
+
+    suspend fun current(): AppSettings = settings.first().also { writeBoot(it) }
 
     suspend fun saveServer(
         nickname: String,

@@ -118,9 +118,11 @@ fun HomeScreen(
     onOpen: (String) -> Unit,
     onSettings: () -> Unit,
     onAddIndependent: () -> Unit = onAdd,
+    active: Boolean = true,
     vm: HomeViewModel = appViewModel(),
 ) {
     val entries by vm.entries.collectAsStateWithLifecycle()
+    val listsReady by vm.listsReady.collectAsStateWithLifecycle()
     val hasAnyMarks by vm.hasAnyMarks.collectAsStateWithLifecycle()
     val hasCompleted by vm.hasCompleted.collectAsStateWithLifecycle()
     val availableTags by vm.availableTags.collectAsStateWithLifecycle()
@@ -143,7 +145,7 @@ fun HomeScreen(
     val searchFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
-    BackHandler(enabled = searchOpen) { vm.closeSearch() }
+    BackHandler(enabled = active && searchOpen) { vm.closeSearch() }
     LaunchedEffect(searchOpen) {
         if (searchOpen) {
             yield()
@@ -295,7 +297,9 @@ fun HomeScreen(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                if (entries.isEmpty()) {
+                if (!listsReady) {
+                    Box(Modifier.fillMaxSize())
+                } else if (entries.isEmpty()) {
                     Box(
                         Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
