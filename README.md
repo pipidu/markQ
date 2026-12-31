@@ -3,7 +3,7 @@
 [![版本](https://img.shields.io/github/v/release/pipidu/markQ?label=版本)](https://github.com/pipidu/markQ/releases)
 [![Star](https://img.shields.io/github/stars/pipidu/markQ?label=Star)](https://github.com/pipidu/markQ/stargazers)
 [![Fork](https://img.shields.io/github/forks/pipidu/markQ?label=Fork)](https://github.com/pipidu/markQ/network)
-[![许可证](https://img.shields.io/badge/许可证-未声明-lightgrey)](https://github.com/pipidu/markQ)
+[![许可证](https://img.shields.io/github/license/pipidu/markQ?label=许可证)](LICENSE)
 
 MarkQ 是给需要一起记事、又要看课表的人用的 Android 应用。它把课程表、考试、好友课表和团队标记放在同一个应用里，数据写在你自己的 WebDAV 上，不提供账号，也不托管内容。
 
@@ -124,6 +124,6 @@ https://api.github.com/repos/pipidu/markQ/releases/latest
 
 ## 许可证
 
-<!-- TODO: 补充许可证 -->
+本项目采用 GNU General Public License v3.0 协议，详见 [LICENSE](LICENSE)。
 
 仓库：[pipidu/markQ](https://github.com/pipidu/markQ)
