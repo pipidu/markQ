@@ -77,11 +77,10 @@ import cn.sysu.kcb.ui.theme.KcbTopBar
 import cn.sysu.kcb.ui.timetable.StickyNoteViewDialog
 import cn.sysu.kcb.ui.timetable.TimetableGrid
 import cn.sysu.kcb.ui.timetable.WeekPickerDialog
+import cn.sysu.kcb.ui.timetable.WeekRangeText
 import cn.sysu.kcb.ui.timetable.WeekTitleText
-import cn.sysu.kcb.ui.timetable.displayedWeekNo
 import cn.sysu.kcb.ui.timetable.resolveWeekStart
 import cn.sysu.kcb.ui.timetable.stickyNotesOnWeek
-import cn.sysu.kcb.ui.timetable.weekRangeLabel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.time.LocalDate
@@ -297,18 +296,20 @@ private fun FriendTimetablePane(
         mutableStateOf(pickPackSemester(pack, semesterOptions, viewerSemester))
     }
     var userPickedSemester by remember(friendKey, pack.exportedAt, viewerSemester) { mutableStateOf(false) }
-    val courses = pack.courses.filter { it.acadYearSemester == semester }
-    val weeks = pack.weeks.filter { it.acadYearSemester == semester }
-    val periods = pack.periods.filter { it.acadYearSemester == semester }
-    val notes = pack.notes.filter { it.acadYearSemester == semester }
-    val exams = pack.exams.filter { it.acadYearSemester == semester }
-    val semesterEntity = pack.semesters.firstOrNull { it.acadYearSemester == semester }
-    val maxWeek = packMaxWeek(weeks, courses)
-    val academicWeek = ClassAlarmScheduler.resolveWeek(
-        date = LocalDate.now(),
-        weeks = weeks,
-        semesterStartMillis = semesterEntity?.startMillis ?: 0L,
-    )
+    val courses = remember(pack, semester) { pack.courses.filter { it.acadYearSemester == semester } }
+    val weeks = remember(pack, semester) { pack.weeks.filter { it.acadYearSemester == semester } }
+    val periods = remember(pack, semester) { pack.periods.filter { it.acadYearSemester == semester } }
+    val notes = remember(pack, semester) { pack.notes.filter { it.acadYearSemester == semester } }
+    val exams = remember(pack, semester) { pack.exams.filter { it.acadYearSemester == semester } }
+    val semesterEntity = remember(pack, semester) { pack.semesters.firstOrNull { it.acadYearSemester == semester } }
+    val maxWeek = remember(weeks, courses) { packMaxWeek(weeks, courses) }
+    val academicWeek = remember(weeks, semesterEntity?.startMillis) {
+        ClassAlarmScheduler.resolveWeek(
+            date = LocalDate.now(),
+            weeks = weeks,
+            semesterStartMillis = semesterEntity?.startMillis ?: 0L,
+        )
+    }
     val resolvedWeek = academicWeek ?: weeks.firstOrNull { it.weekly > 0 }?.weekly ?: 1
 
     var selectedWeek by rememberSaveable(semester, pack.exportedAt) { mutableIntStateOf(resolvedWeek) }
@@ -394,13 +395,12 @@ private fun FriendTimetablePane(
                             selectedWeek = selectedWeek,
                             syncingPager = syncingPager,
                         )
-                        Text(
-                            weekRangeLabel(
-                                weekNo = displayedWeekNo(pagerState, selectedWeek, syncingPager),
-                                weeks = weeks,
-                                semesterStartMillis = semesterEntity?.startMillis ?: 0L,
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
+                        WeekRangeText(
+                            pagerState = pagerState,
+                            weeks = weeks,
+                            selectedWeek = selectedWeek,
+                            syncingPager = syncingPager,
+                            semesterStartMillis = semesterEntity?.startMillis ?: 0L,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                         )
                     }
@@ -435,21 +435,32 @@ private fun FriendTimetablePane(
                 TimetableGrid(
                     periods = periods,
                     courses = courses,
-                    weekStart = resolveWeekStart(
-                        academicWeek ?: selectedWeek,
-                        weeks.firstOrNull { it.weekly == (academicWeek ?: selectedWeek) },
-                        weeks,
-                        semesterEntity?.startMillis ?: 0L,
-                    ),
+                    weekStart = remember(academicWeek, selectedWeek, weeks, semesterEntity?.startMillis) {
+                        resolveWeekStart(
+                            academicWeek ?: selectedWeek,
+                            weeks.firstOrNull { it.weekly == (academicWeek ?: selectedWeek) },
+                            weeks,
+                            semesterEntity?.startMillis ?: 0L,
+                        )
+                    },
                     onCourses = { viewingCourses = it },
                     onEmpty = null,
-                    exams = ExamTimetable.placedExams(
+                    exams = remember(
                         exams,
-                        academicWeek ?: selectedWeek,
+                        academicWeek,
+                        selectedWeek,
                         weeks,
                         periods,
-                        semesterEntity?.startMillis ?: 0L,
-                    ),
+                        semesterEntity?.startMillis,
+                    ) {
+                        ExamTimetable.placedExams(
+                            exams,
+                            academicWeek ?: selectedWeek,
+                            weeks,
+                            periods,
+                            semesterEntity?.startMillis ?: 0L,
+                        )
+                    },
                     onExams = { viewingExams = it },
                     themeColor = themeColor,
                     notes = notes,
@@ -480,20 +491,32 @@ private fun FriendTimetablePane(
                     val weekEntity = weeks.firstOrNull { it.weekly == weekNo }
                     TimetableGrid(
                         periods = periods,
-                        courses = courses.filter { WeekMask.has(it.weeksMask, weekNo) },
-                        weekStart = resolveWeekStart(weekNo, weekEntity, weeks, semesterEntity?.startMillis ?: 0L),
+                        courses = remember(courses, weekNo) {
+                            courses.filter { WeekMask.has(it.weeksMask, weekNo) }
+                        },
+                        weekStart = remember(weekNo, weekEntity, weeks, semesterEntity?.startMillis) {
+                            resolveWeekStart(weekNo, weekEntity, weeks, semesterEntity?.startMillis ?: 0L)
+                        },
                         onCourses = { viewingCourses = it },
                         onEmpty = null,
-                        exams = ExamTimetable.placedExams(
+                        exams = remember(
                             exams,
                             weekNo,
                             weeks,
                             periods,
-                            semesterEntity?.startMillis ?: 0L,
-                        ),
+                            semesterEntity?.startMillis,
+                        ) {
+                            ExamTimetable.placedExams(
+                                exams,
+                                weekNo,
+                                weeks,
+                                periods,
+                                semesterEntity?.startMillis ?: 0L,
+                            )
+                        },
                         onExams = { viewingExams = it },
                         themeColor = themeColor,
-                        notes = stickyNotesOnWeek(notes, weekNo),
+                        notes = remember(notes, weekNo) { stickyNotesOnWeek(notes, weekNo) },
                         noteEditable = false,
                         onNoteEdit = { viewingNote = it },
                         periodHeightDp = settings.friendPeriodHeightDp,

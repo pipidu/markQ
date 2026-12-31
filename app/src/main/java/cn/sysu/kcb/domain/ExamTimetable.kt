@@ -11,6 +11,14 @@ data class PlacedExam(
     val dayOfWeek: Int,
     val startPeriod: Int,
     val endPeriod: Int,
+    val startOffset: Float,
+    val endOffset: Float,
+)
+
+data class ExamLane(
+    val placed: PlacedExam,
+    val lane: Int,
+    val laneCount: Int,
 )
 
 object ExamTimetable {
@@ -43,34 +51,113 @@ object ExamTimetable {
         val day = date?.dayOfWeek?.value
             ?: exam.dayOfWeek.takeIf { it in 1..7 }
             ?: return null
-        val span = periodSpan(exam, periods) ?: return null
+        val rows = periods.ifEmpty { defaultRows() }
+        val clock = clockRange(exam)
+        if (clock != null) {
+            val startOffset = rowOffset(clock.first, rows)
+            val endOffset = rowOffset(clock.second, rows)
+            if (startOffset != null && endOffset != null) {
+                val end = if (endOffset > startOffset) endOffset else startOffset + 0.6f
+                return PlacedExam(
+                    exam = exam,
+                    dayOfWeek = day,
+                    startPeriod = periodAt(startOffset, rows),
+                    endPeriod = periodAt((end - 0.001f).coerceAtLeast(startOffset), rows),
+                    startOffset = startOffset,
+                    endOffset = end,
+                )
+            }
+        }
+        val span = periodSpan(exam, rows) ?: return null
+        val startIndex = rows.indexOfFirst { it.sectionNumber == span.first }.takeIf { it >= 0 }
+            ?: (span.first - 1).coerceAtLeast(0)
+        val endIndex = rows.indexOfFirst { it.sectionNumber == span.second }.takeIf { it >= 0 }
+            ?: (span.second - 1).coerceAtLeast(startIndex)
         return PlacedExam(
             exam = exam,
             dayOfWeek = day,
             startPeriod = span.first,
             endPeriod = span.second,
+            startOffset = startIndex.toFloat(),
+            endOffset = (endIndex + 1).toFloat(),
         )
     }
 
+    fun layoutLanes(exams: List<PlacedExam>): List<ExamLane> {
+        val out = mutableListOf<ExamLane>()
+        for ((_, dayExams) in exams.groupBy { it.dayOfWeek }) {
+            val remaining = dayExams.sortedWith(
+                compareBy({ it.startOffset }, { it.endOffset }, { it.exam.subjectName }, { it.exam.id }),
+            ).toMutableList()
+            val clusters = mutableListOf<List<PlacedExam>>()
+            while (remaining.isNotEmpty()) {
+                val cluster = mutableListOf(remaining.removeAt(0))
+                var changed = true
+                while (changed) {
+                    changed = false
+                    val start = cluster.minOf { it.startOffset }
+                    val end = cluster.maxOf { it.endOffset }
+                    val hit = remaining.filter { it.startOffset < end && it.endOffset > start }
+                    if (hit.isNotEmpty()) {
+                        remaining.removeAll(hit.toSet())
+                        cluster += hit
+                        changed = true
+                    }
+                }
+                clusters += cluster
+            }
+            for (cluster in clusters) {
+                val laneEnds = mutableListOf<Float>()
+                val assigned = cluster.map { exam ->
+                    val lane = laneEnds.indexOfFirst { it <= exam.startOffset }.takeIf { it >= 0 }
+                        ?: laneEnds.size.also { laneEnds += exam.endOffset }
+                    if (lane < laneEnds.size) laneEnds[lane] = exam.endOffset
+                    exam to lane
+                }
+                val laneCount = laneEnds.size.coerceAtLeast(1)
+                assigned.forEach { (exam, lane) ->
+                    out += ExamLane(exam, lane, laneCount)
+                }
+            }
+        }
+        return out
+    }
+
+    fun rowOffset(time: LocalTime, periods: List<PeriodEntity>): Float? {
+        val timed = periods.mapIndexedNotNull { index, period ->
+            val start = parseClock(period.startTime) ?: return@mapIndexedNotNull null
+            val end = parseClock(period.endTime)?.takeIf { !it.isBefore(start) } ?: start
+            TimedPeriod(index, start, end)
+        }
+        if (timed.isEmpty()) return null
+        val first = timed.first()
+        val last = timed.last()
+        if (!time.isAfter(first.start)) return first.index.toFloat()
+        if (!time.isBefore(last.end)) return (last.index + 1).toFloat()
+        for (period in timed) {
+            if (time.isBefore(period.start)) return period.index.toFloat()
+            if (!time.isAfter(period.end)) {
+                val span = Duration.between(period.start, period.end).toMinutes().coerceAtLeast(1)
+                val into = Duration.between(period.start, time).toMinutes().coerceIn(0, span)
+                return period.index + into.toFloat() / span.toFloat()
+            }
+        }
+        return (last.index + 1).toFloat()
+    }
+
     fun periodSpan(exam: ExamEntity, periods: List<PeriodEntity>): Pair<Int, Int>? {
-        val start = parseClock(exam.startTime)
-        val end = parseClock(exam.endTime)
+        val clock = clockRange(exam)
         val timed = periods.mapNotNull { period ->
             val periodStart = parseClock(period.startTime) ?: return@mapNotNull null
             val periodEnd = parseClock(period.endTime) ?: periodStart
-            TimedPeriod(period.sectionNumber, periodStart, periodEnd)
+            TimedClock(period.sectionNumber, periodStart, periodEnd)
         }
-        if (start != null && timed.isNotEmpty()) {
-            val examEnd = when {
-                end != null && end.isAfter(start) -> end
-                end != null && end == start -> start.plusMinutes(1)
-                else -> start.plusMinutes(1)
-            }
-            val overlapping = timed.filter { start.isBefore(it.end) && examEnd.isAfter(it.start) }
+        if (clock != null && timed.isNotEmpty()) {
+            val overlapping = timed.filter { clock.first.isBefore(it.end) && clock.second.isAfter(it.start) }
             if (overlapping.isNotEmpty()) {
                 return overlapping.minOf { it.section } to overlapping.maxOf { it.section }
             }
-            val nearest = timed.minBy { distanceMinutes(start, it) }
+            val nearest = timed.minBy { distanceMinutes(clock.first, it) }
             return nearest.section to nearest.section
         }
         if (exam.startPeriod > 0) {
@@ -90,14 +177,58 @@ object ExamTimetable {
         return LocalTime.of(hour, minute)
     }
 
-    private fun distanceMinutes(time: LocalTime, period: TimedPeriod): Long {
+    private fun clockRange(exam: ExamEntity): Pair<LocalTime, LocalTime>? {
+        val start = parseClock(exam.startTime)
+        val end = parseClock(exam.endTime)
+        if (start != null && end != null && end.isAfter(start)) return start to end
+        val fromStart = clocksIn(exam.startTime)
+        if (fromStart.size >= 2 && fromStart[1].isAfter(fromStart[0])) return fromStart[0] to fromStart[1]
+        val fromEnd = clocksIn(exam.endTime)
+        if (start != null && fromEnd.size >= 2 && fromEnd[1].isAfter(fromEnd[0])) return fromEnd[0] to fromEnd[1]
+        if (start != null && end != null && end == start) return start to start.plusMinutes(1)
+        if (start != null) return start to start.plusMinutes(1)
+        return null
+    }
+
+    private fun clocksIn(raw: String): List<LocalTime> =
+        CLOCK.findAll(raw.replace('：', ':')).mapNotNull { match ->
+            val hour = match.groupValues[1].toInt()
+            val minute = match.groupValues[2].toInt()
+            if (hour in 0..23 && minute in 0..59) LocalTime.of(hour, minute) else null
+        }.toList()
+
+    private fun periodAt(offset: Float, periods: List<PeriodEntity>): Int {
+        if (periods.isEmpty()) return 1
+        val index = offset.toInt().coerceIn(0, periods.lastIndex)
+        return periods[index].sectionNumber
+    }
+
+    private fun distanceMinutes(time: LocalTime, period: TimedClock): Long {
         if (!time.isBefore(period.start) && time.isBefore(period.end)) return 0
         val toStart = Duration.between(time, period.start).abs().toMinutes()
         val toEnd = Duration.between(time, period.end).abs().toMinutes()
         return minOf(toStart, toEnd)
     }
 
+    private fun defaultRows(): List<PeriodEntity> = DefaultPeriods.list.map { period ->
+        PeriodEntity(
+            acadYearSemester = "",
+            sectionNumber = period.section,
+            minorName = period.name,
+            startTime = period.start,
+            endTime = period.end,
+            bigSection = period.big,
+            bigSectionName = period.bigName,
+        )
+    }
+
     private data class TimedPeriod(
+        val index: Int,
+        val start: LocalTime,
+        val end: LocalTime,
+    )
+
+    private data class TimedClock(
         val section: Int,
         val start: LocalTime,
         val end: LocalTime,

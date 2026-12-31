@@ -5,7 +5,9 @@ import cn.sysu.kcb.data.local.PeriodEntity
 import cn.sysu.kcb.data.local.WeekEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalTime
 
 class ExamTimetableTest {
     private val weeks = listOf(
@@ -30,30 +32,37 @@ class ExamTimetableTest {
     }
 
     @Test
-    fun examDateAndClockTimesLandOnTheMatchingWeekdayAndPeriods() {
+    fun examCardFollowsClockTimeAcrossPeriodCells() {
         val exam = exam(
             name = "离散数学",
             date = "2027-01-04",
             start = "09:30",
             end = "11:30",
         )
-        val placed = ExamTimetable.placeExam(exam, 18, weeks, periods, 0L)
-        assertEquals(1, placed?.dayOfWeek)
-        assertEquals(2, placed?.startPeriod)
-        assertEquals(4, placed?.endPeriod)
+        val placed = ExamTimetable.placeExam(exam, 18, weeks, periods, 0L)!!
+        val start = ExamTimetable.rowOffset(LocalTime.of(9, 30), periods)!!
+        val end = ExamTimetable.rowOffset(LocalTime.of(11, 30), periods)!!
+        assertEquals(1, placed.dayOfWeek)
+        assertEquals(start, placed.startOffset, 0.001f)
+        assertEquals(end, placed.endOffset, 0.001f)
+        assertTrue(placed.startOffset > 1f && placed.startOffset < 2f)
+        assertTrue(placed.endOffset > 3f && placed.endOffset < 4f)
+        assertTrue(placed.endOffset - placed.startOffset > 1.5f)
     }
 
     @Test
-    fun afternoonExamUsesTheOverlappingClassPeriods() {
+    fun afternoonExamUsesClockOffsetsInsteadOfWholePeriods() {
         val exam = exam(
             name = "微电子学导论",
             date = "2027-01-04",
             start = "14:30",
             end = "16:30",
         )
-        val placed = ExamTimetable.placeExam(exam, 18, weeks, periods, 0L)
-        assertEquals(5, placed?.startPeriod)
-        assertEquals(6, placed?.endPeriod)
+        val placed = ExamTimetable.placeExam(exam, 18, weeks, periods, 0L)!!
+        assertEquals(ExamTimetable.rowOffset(LocalTime.of(14, 30), periods)!!, placed.startOffset, 0.001f)
+        assertEquals(ExamTimetable.rowOffset(LocalTime.of(16, 30), periods)!!, placed.endOffset, 0.001f)
+        assertTrue(placed.startOffset > 4f && placed.startOffset < 5f)
+        assertEquals(6f, placed.endOffset, 0.001f)
     }
 
     @Test
@@ -78,10 +87,36 @@ class ExamTimetableTest {
             startPeriod = 5,
             endPeriod = 6,
         )
-        val placed = ExamTimetable.placeExam(exam, 18, weeks, periods, 0L)
-        assertEquals(4, placed?.dayOfWeek)
-        assertEquals(5, placed?.startPeriod)
-        assertEquals(6, placed?.endPeriod)
+        val placed = ExamTimetable.placeExam(exam, 18, weeks, periods, 0L)!!
+        assertEquals(4, placed.dayOfWeek)
+        assertEquals(5, placed.startPeriod)
+        assertEquals(6, placed.endPeriod)
+        assertEquals(4f, placed.startOffset, 0.001f)
+        assertEquals(6f, placed.endOffset, 0.001f)
+    }
+
+    @Test
+    fun overlappingExamsShareSideBySideLanes() {
+        val first = exam(name = "离散数学", date = "2027-01-04", start = "09:30", end = "11:30")
+        val second = exam(name = "线性代数", date = "2027-01-04", start = "10:30", end = "12:00")
+        val placed = ExamTimetable.placedExams(listOf(first, second), 18, weeks, periods, 0L)
+        val lanes = ExamTimetable.layoutLanes(placed)
+        assertEquals(2, lanes.size)
+        assertEquals(2, lanes.maxOf { it.laneCount })
+        assertEquals(setOf(0, 1), lanes.map { it.lane }.toSet())
+    }
+
+    @Test
+    fun rangeInsideStartTimeStillSpansTheRealDuration() {
+        val exam = exam(
+            name = "英语",
+            date = "2027-01-04",
+            start = "09:30-11:30",
+            end = "",
+        )
+        val placed = ExamTimetable.placeExam(exam, 18, weeks, periods, 0L)!!
+        assertEquals(ExamTimetable.rowOffset(LocalTime.of(9, 30), periods)!!, placed.startOffset, 0.001f)
+        assertEquals(ExamTimetable.rowOffset(LocalTime.of(11, 30), periods)!!, placed.endOffset, 0.001f)
     }
 
     private fun exam(
