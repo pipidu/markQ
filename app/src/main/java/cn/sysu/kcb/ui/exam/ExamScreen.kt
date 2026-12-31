@@ -28,7 +28,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -132,23 +131,6 @@ fun ExamScreen(viewModel: AppViewModel) {
     }
 
     Scaffold(
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    editorIsNew = true
-                    editorExam = ExamEntity(
-                        acadYearSemester = examSemester.ifBlank { selectedSemester }.ifBlank { SemesterRange.guessCurrent() },
-                        subjectName = "",
-                        examDate = LocalDate.now().toString(),
-                        startTime = "09:00",
-                        endTime = "11:00",
-                        source = "manual",
-                    )
-                },
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "添加考试")
-            }
-        },
         topBar = {
             KcbTopBar(
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -213,6 +195,25 @@ fun ExamScreen(viewModel: AppViewModel) {
                         modifier = Modifier.size(20.dp),
                     )
                 }
+                IconButton(
+                    onClick = {
+                        editorIsNew = true
+                        editorExam = ExamEntity(
+                            acadYearSemester = examSemester.ifBlank { selectedSemester }.ifBlank { SemesterRange.guessCurrent() },
+                            subjectName = "",
+                            examDate = LocalDate.now().toString(),
+                            startTime = "09:00",
+                            endTime = "11:00",
+                            source = "manual",
+                        )
+                    },
+                ) {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = "添加考试",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
             }
         },
     ) { inner ->
@@ -249,7 +250,7 @@ fun ExamScreen(viewModel: AppViewModel) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         when {
-                            examWeeks.isEmpty() -> "暂无考试，可点右下角添加，或到「我的」导入课表和考试"
+                            examWeeks.isEmpty() -> "暂无考试，可点右上角添加，或到「我的」导入课表和考试"
                             otherSemesterWithExams != null -> "该学期暂无考试，可切换到 $otherSemesterWithExams"
                             else -> "该考试周暂无安排"
                         },
