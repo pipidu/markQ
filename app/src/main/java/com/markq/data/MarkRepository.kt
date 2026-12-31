@@ -142,6 +142,7 @@ class MarkRepository(
         targetAt: Instant? = null,
         showOccurredOnTimetable: Boolean = false,
         showTargetOnTimetable: Boolean = false,
+        remindOnTarget: Boolean = false,
         scope: String = com.markq.core.MarkScope.SHARED,
     ): String {
         val cfg = settings.current()
@@ -170,6 +171,7 @@ class MarkRepository(
             targetAt = targetAt,
             showOccurredOnTimetable = showOccurredOnTimetable,
             showTargetOnTimetable = showTargetOnTimetable && targetAt != null,
+            remindOnTarget = remindOnTarget && targetAt != null,
             scope = com.markq.core.MarkScope.normalize(scope),
         )
         db.entries().upsert(entry.toEntity(dirty = true, remoteEtag = null))
@@ -193,6 +195,7 @@ class MarkRepository(
         targetAt: Instant? = null,
         showOccurredOnTimetable: Boolean = false,
         showTargetOnTimetable: Boolean = false,
+        remindOnTarget: Boolean = false,
         scope: String = com.markq.core.MarkScope.SHARED,
     ) {
         val row = db.entries().get(id) ?: return
@@ -220,6 +223,7 @@ class MarkRepository(
             targetAt = targetAt,
             showOccurredOnTimetable = showOccurredOnTimetable,
             showTargetOnTimetable = showTargetOnTimetable && targetAt != null,
+            remindOnTarget = remindOnTarget && targetAt != null,
             scope = nextScope,
         )
         val etag = if (nextScope == com.markq.core.MarkScope.normalize(row.entry.scope)) row.entry.remoteEtag else null
@@ -257,10 +261,16 @@ class MarkRepository(
             )
         }
         db.entries().upsert(model.toEntity(dirty = true, remoteEtag = row.entry.remoteEtag, syncedScope = row.entry.syncedScope))
+        rescheduleMarkAlarms()
         sync.sync()
     }
 
     suspend fun listActiveEntries(): List<EntryWithAttachments> = db.entries().listActive()
+
+    fun observeRecentlyDeleted(): Flow<List<EntryWithAttachments>> {
+        val since = System.currentTimeMillis() - com.markq.core.TombstoneGc.MAX_AGE_MS
+        return db.entries().observeRecentlyDeleted(since)
+    }
 
     suspend fun listActiveTemplates(): List<TemplateEntity> = db.templates().listActive()
 
@@ -281,7 +291,6 @@ class MarkRepository(
                 updatedBy = cfg.nickname,
             )
             db.entries().upsert(model.toEntity(dirty = true, remoteEtag = row.entry.remoteEtag, syncedScope = row.entry.syncedScope))
-            unlinkLocalAttachments(row)
             removed++
         }
         for (row in db.templates().listActive()) {
@@ -297,6 +306,7 @@ class MarkRepository(
             removed++
         }
         if (removed > 0) {
+            rescheduleMarkAlarms()
             sync.refreshPending()
             sync.sync()
         }
@@ -316,8 +326,25 @@ class MarkRepository(
             updatedBy = cfg.nickname,
         )
         db.entries().upsert(model.toEntity(dirty = true, remoteEtag = row.entry.remoteEtag, syncedScope = row.entry.syncedScope))
-        unlinkLocalAttachments(row)
         persistThenSync(id, hintIfPending = false)
+    }
+
+    suspend fun restore(id: String) {
+        val row = db.entries().get(id) ?: return
+        if (!row.entry.deleted) return
+        val cfg = settings.current()
+        requireNickname(cfg.nickname)
+        val now = Instant.now()
+        val model = row.toModel().copy(
+            deleted = false,
+            deletedBy = null,
+            deletedAt = null,
+            statusUpdatedAt = now,
+            updatedBy = cfg.nickname,
+        )
+        db.entries().upsert(model.toEntity(dirty = true, remoteEtag = row.entry.remoteEtag, syncedScope = row.entry.syncedScope))
+        persistThenSync(id, hintIfPending = false)
+        runCatching { sync.pullAttachmentsFor(id) }
     }
 
     suspend fun createTemplate(
@@ -435,11 +462,16 @@ class MarkRepository(
 
     private suspend fun persistThenSync(entryId: String, hintIfPending: Boolean = true) {
         // Full cache prune stays on startup (and after new attachments only if over the size cap).
+        rescheduleMarkAlarms()
         sync.refreshPending()
         sync.sync()
         if (hintIfPending && db.entries().get(entryId)?.entry?.dirty == true) {
             _saveHints.tryEmit(appContext.getString(R.string.saved_locally_pending_upload))
         }
+    }
+
+    private suspend fun rescheduleMarkAlarms() {
+        runCatching { cn.sysu.kcb.notify.rescheduleFromStore(appContext) }
     }
 
     private suspend fun pruneAttachmentsIfOverLimit(added: List<AttachmentEntity>) {

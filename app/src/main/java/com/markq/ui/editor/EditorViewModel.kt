@@ -66,6 +66,7 @@ data class EditorUiState(
     val targetTime: LocalTime = LocalTime.now(),
     val showOccurredOnTimetable: Boolean = false,
     val showTargetOnTimetable: Boolean = false,
+    val remindOnTarget: Boolean = false,
 )
 
 class EditorViewModel(
@@ -136,6 +137,7 @@ class EditorViewModel(
                     } ?: zone.toLocalTime(),
                     showOccurredOnTimetable = row.entry.showOccurredOnTimetable,
                     showTargetOnTimetable = row.entry.showTargetOnTimetable,
+                    remindOnTarget = row.entry.remindOnTarget,
                     loaded = true,
                 )
             }
@@ -180,8 +182,13 @@ class EditorViewModel(
     fun setCompressImages(value: Boolean) = _state.update { it.copy(compressImages = value) }
     fun setScope(value: String) = _state.update { it.copy(scope = com.markq.core.MarkScope.normalize(value)) }
     fun setTargetEnabled(value: Boolean) = _state.update {
-        it.copy(targetEnabled = value, showTargetOnTimetable = if (value) it.showTargetOnTimetable else false)
+        it.copy(
+            targetEnabled = value,
+            showTargetOnTimetable = if (value) it.showTargetOnTimetable else false,
+            remindOnTarget = if (value) it.remindOnTarget else false,
+        )
     }
+    fun setRemindOnTarget(value: Boolean) = _state.update { it.copy(remindOnTarget = value) }
     fun setTargetDate(value: LocalDate) = _state.update { it.copy(targetDate = value) }
     fun setTargetTime(value: LocalTime) = _state.update { it.copy(targetTime = value) }
     fun setShowOccurredOnTimetable(value: Boolean) = _state.update { it.copy(showOccurredOnTimetable = value) }
@@ -379,6 +386,7 @@ class EditorViewModel(
                         targetAt = target,
                         showOccurredOnTimetable = s.showOccurredOnTimetable,
                         showTargetOnTimetable = s.showTargetOnTimetable,
+                        remindOnTarget = s.remindOnTarget,
                         scope = s.scope,
                     )
                 } else {
@@ -396,6 +404,7 @@ class EditorViewModel(
                         targetAt = target,
                         showOccurredOnTimetable = s.showOccurredOnTimetable,
                         showTargetOnTimetable = s.showTargetOnTimetable,
+                        remindOnTarget = s.remindOnTarget,
                         scope = s.scope,
                     )
                     id

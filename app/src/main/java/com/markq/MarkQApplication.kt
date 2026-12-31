@@ -46,8 +46,8 @@ class AppContainer(app: Application) {
             MIGRATION_3_4,
             MIGRATION_4_5,
             com.markq.data.local.MIGRATION_5_6,
+            com.markq.data.local.MIGRATION_6_7,
         )
-        .fallbackToDestructiveMigration()
         .build()
 
     val settings = SettingsStore(app)
@@ -79,6 +79,9 @@ object MarkQRuntime : ImageLoaderFactory {
         app = application
         container = AppContainer(application)
         container.updateManager.startOnLaunch()
+        appScope.launch {
+            runCatching { container.settings.migrateSecrets() }
+        }
         appScope.launch {
             container.repository.pruneCache(
                 keepUpdateApk = container.updateManager.state.value.readyToInstall,

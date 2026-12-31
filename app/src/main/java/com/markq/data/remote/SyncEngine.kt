@@ -102,6 +102,9 @@ class SyncEngine(
                 lastSuccessEpochMs = now,
                 pendingCount = pending,
             )
+            runCatching {
+                cn.sysu.kcb.notify.rescheduleFromStore(com.markq.MarkQRuntime.app)
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             if (e is WebDavException && (e.code == 404 || e.code == 409)) {
@@ -147,8 +150,9 @@ class SyncEngine(
             val remote = decoded.copy(scope = scope)
             mergeRemoteEntry(remote, got.etag ?: resource.etag, scope)
             cursors.upsert(SyncCursorEntity(path, got.etag ?: resource.etag, got.lastModified ?: resource.lastModified))
-            if (!remote.deleted) {
-                pullAttachments(config, remote)
+            val stored = entries.get(remote.id)?.toModel()
+            if (stored != null && !stored.deleted) {
+                pullAttachments(config, stored)
             }
         }
     }
@@ -284,8 +288,8 @@ class SyncEngine(
                 var cursorEtag = etag
                 var uploaded = merged
                 when (SyncConflict.filesFollowMergedEntry(model.deleted, merged.deleted)) {
-                    SyncConflict.FileAction.DeleteRemoteFiles -> {
-                        runCatching { dav.deleteCollection(config, dav.filesEntryUrl(config, model.id)) }
+                    SyncConflict.FileAction.KeepRemoteFiles -> {
+                        // Keep files/{id} until TombstoneGc so a restore can pull attachments again.
                     }
                     SyncConflict.FileAction.UploadAttachments -> {
                         val changed = pushAttachments(config, model.id)
@@ -544,13 +548,18 @@ class SyncEngine(
     }
 
     suspend fun deleteRemoteFiles(entryId: String) {
+        // Remote attachment folders stay until TombstoneGc expires the tombstone.
+    }
+
+    suspend fun pullAttachmentsFor(entryId: String) {
+        val row = entries.get(entryId) ?: return
+        if (row.entry.deleted) return
         val cfg = settings.current()
-        val row = entries.get(entryId)
-        val independent = MarkScope.isIndependent(row?.entry?.scope)
+        val independent = MarkScope.isIndependent(row.entry.scope)
         val config = if (independent) cfg.toPrivateWebDavConfig() else cfg.toWebDavConfig().takeIf { cfg.hasServer }
         if (config == null) return
         withContext(Dispatchers.IO) {
-            runCatching { dav.deleteCollection(config, dav.filesEntryUrl(config, entryId)) }
+            pullAttachments(config, row.toModel())
         }
     }
 

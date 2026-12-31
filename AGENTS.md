@@ -12,17 +12,22 @@ Supported academic-affairs import: 中山大学, 广州大学, 北京师范大�
 
 ### 课表 / 考试 / 好友
 
-- 「课表」 shows the current semester week grid. Imported exams for that week are drawn on the matching weekday and span period cells by the exam’s real start/end clock times, so a 09:30–11:30 exam starts and ends inside the matching cells. Exam cards show the full clock time and place first; the subject name uses leftover space. Stored period numbers are used only when the clock is missing. Tapping an exam card shows its subject, time, and place. 「考试」 still lists imported exams. 「好友」 shows other nicknames’ timetables from the same timetable WebDAV folder, including their exams on the week grid.
+- Home-screen widgets include exams and timetable-pinned marks. 「最近两节课」 mixes upcoming classes with future exams and target-time pinned marks. 「今日课程」 shows a same-day exam line at the top.
+- 「课表」 shows the current semester week grid. Imported exams for that week are drawn on the matching weekday and span period cells by the exam’s real start/end clock times, so a 09:30–11:30 exam starts and ends inside the matching cells. Exam cards show the full clock time and place first; the subject name uses leftover space. Stored period numbers are used only when the clock is missing. Tapping an exam card shows its subject, time, and place. 「考试」 lists exams and can add, edit, or delete them. Re-importing from a school keeps manually added exams and exams the user already edited. 「好友」 shows other nicknames’ timetables from the same timetable WebDAV folder, including their exams on the week grid.
 - Share the current timetable week (or term overview) and the current exam list as a PNG through the system share sheet. 「课表」 more-menu has 分享课表图片. 「考试」 top bar has a share button. Friend timetable and exam panes can share the same way. JSON export in 「我的」 stays.
 - Import timetable and exams from 「我的 → 课程表 → 账号」 after choosing a school and logging in. 「我的 → 通用 → 数据」 can import the selected semester, all semesters, JSON, or WakeUp.
 - Timetable nickname and MarkQ nickname are stored separately. Migration mode is off by default; it is turned on by hand on the timetable WebDAV card, and can rename the timetable nickname to one already on the disk. Saving timetable WebDAV settings in migration mode syncs friends once.
 - People management keeps 课程表 and MarkQ apart. Deleting a nickname on one side does not touch the other.
 - Friend timetable sync: fill address, directory, account, password, and timetable nickname in 「我的 → 同步 → 课程表」, then upload. Other nicknames in that directory appear under 「好友」.
+- Timetable WebDAV download asks for confirmation because it overwrites the matching local semester timetable, exams, notes, and adjustments. Before overwrite, save a JSON snapshot in app private storage and show 「撤销上次下载」 while that snapshot exists.
+- Timetable WebDAV upload sends the last synced ETag as `If-Match`. A 412 must not silently overwrite: show 「云端有更新」 and let the user download the cloud copy or force-overwrite. Auto-sync records the same conflict instead of forcing.
 - Default timetable WebDAV URL: `https://dav.jianguoyun.com/dav/sysukcb/sysukcb.json` (stored in `kcb_settings`).
 
 ### MarkQ marks
 
 - Users add mark entries. Content supports text, images, and files. Each entry has a date/time, defaulting to now.
+- A mark with a target time can turn on 「到点提醒」 (off by default). At that time a local notification opens the mark. Completing, deleting, restoring, or syncing a change reschedules these reminders.
+- Deleted marks stay in 「最近删除」 for 30 days (`TombstoneGc.MAX_AGE_MS`) and can be restored. Restore writes `deleted = false` and a new `statusUpdatedAt` so other devices pick it up. Remote `files/{id}` stay until the tombstone expires.
 - Shared marks sync to the MarkQ WebDAV directory. Independent marks stay on the device and back up to the private directory (default `MarkQ-private`). Independent marks must not appear in the shared directory. Share codes carry only the shared directory.
 - Adding images offers a compression checkbox (checked by default). When checked, convert to WebP at 60% quality before storing the blob and uploading. When unchecked, store and upload the original.
 - Next to image upload, a camera button opens the camera, captures a photo, and does not keep the original on the phone (app cache only; delete the temp capture file). The same WebP checkbox applies to camera photos.
@@ -41,6 +46,7 @@ Supported academic-affairs import: 中山大学, 广州大学, 北京师范大�
 - Cards stay visually distinct from the screen background.
 - Each user must set a MarkQ nickname so markers are distinguishable. Nickname is required on first setup. Shared WebDAV can be configured later if the user only wants independent marks.
 - Shared MarkQ WebDAV default: `https://dav.jianguoyun.com/dav/`, save directory default `MarkQ`. Nutstore login uses email and an app password, not the disk login password.
+- MarkQ shared and private WebDAV passwords are stored in EncryptedSharedPreferences. On upgrade, migrate any plaintext `markq_settings` password keys and then delete those keys.
 - Every shared-mark user action must sync to other users: create, complete, delete.
 - App open uses incremental sync only (never a full content re-download).
 - Local-first: write locally, then sync. Merges must be conflict-safe when two users change the same entry.

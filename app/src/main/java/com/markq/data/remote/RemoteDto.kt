@@ -41,6 +41,7 @@ data class RemoteEntry(
     val targetAt: String? = null,
     val showOccurredOnTimetable: Boolean = false,
     val showTargetOnTimetable: Boolean = false,
+    val remindOnTarget: Boolean = false,
     val scope: String = com.markq.core.MarkScope.SHARED,
 ) {
     fun toModel(): MarkEntry = MarkEntry(
@@ -66,6 +67,7 @@ data class RemoteEntry(
         targetAt = IsoTime.parse(targetAt),
         showOccurredOnTimetable = showOccurredOnTimetable,
         showTargetOnTimetable = showTargetOnTimetable,
+        remindOnTarget = remindOnTarget,
         scope = com.markq.core.MarkScope.normalize(scope),
         attachments = attachments.map {
             MarkAttachment(
@@ -103,6 +105,7 @@ data class RemoteEntry(
             targetAt = entry.targetAt?.let(IsoTime::format),
             showOccurredOnTimetable = entry.showOccurredOnTimetable,
             showTargetOnTimetable = entry.showTargetOnTimetable,
+            remindOnTarget = entry.remindOnTarget,
             scope = com.markq.core.MarkScope.normalize(entry.scope),
             attachments = entry.attachments.map {
                 RemoteAttachment(

@@ -12,6 +12,7 @@
     <string name="channel_exam">考试提醒</string>
     <string name="channel_class_alarm">上课闹钟</string>
     <string name="channel_exam_alarm">考试闹钟</string>
+    <string name="channel_mark">标记提醒</string>
     <string name="channel_update">应用更新</string>
     <string name="update_download_title">正在下载更新</string>
     <string name="update_downloading">正在下载安装包…</string>
@@ -65,6 +66,10 @@
     <string name="tags_label">标签</string>
     <string name="tags_all">全部</string>
     <string name="filter_completed">已完成</string>
+    <string name="filter_recently_deleted">最近删除</string>
+    <string name="empty_recently_deleted">最近 30 天没有已删除的标记。</string>
+    <string name="restore_mark">恢复</string>
+    <string name="remind_on_target">到点提醒</string>
     <string name="tag_add">添加标签</string>
     <string name="tag_add_action">添加</string>
     <string name="delete_title">删除这条标记？</string>

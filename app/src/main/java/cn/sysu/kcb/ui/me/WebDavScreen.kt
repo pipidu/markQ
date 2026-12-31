@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,6 +78,9 @@ fun KcbWebDavCard(viewModel: AppViewModel, initiallyExpanded: Boolean = false) {
     val webdavBusy by viewModel.webdavBusy.collectAsStateWithLifecycle()
     val webdavHasPassword by viewModel.webdavHasPassword.collectAsStateWithLifecycle()
     val nickError by viewModel.webdavNicknameError.collectAsStateWithLifecycle()
+    val webdavConflict by viewModel.webdavConflict.collectAsStateWithLifecycle()
+    val hasDownloadSnapshot by viewModel.hasDownloadSnapshot.collectAsStateWithLifecycle()
+    var confirmDownload by remember { mutableStateOf(false) }
     var davAddress by remember { mutableStateOf("") }
     var davDir by remember { mutableStateOf("") }
     var davFile by remember { mutableStateOf(WebDavClient.DEFAULT_FILE) }
@@ -216,12 +220,15 @@ fun KcbWebDavCard(viewModel: AppViewModel, initiallyExpanded: Boolean = false) {
                 enabled = !webdavBusy && !importing,
             ) { Text(if (webdavBusy) "同步中…" else "上传") }
             Button(
-                onClick = {
-                    val url = fileUrl() ?: return@Button
-                    viewModel.downloadWebDav(url, davUser, davPassword, davNick, davAuto)
-                },
+                onClick = { confirmDownload = true },
                 enabled = !webdavBusy && !importing,
             ) { Text("下载") }
+            if (hasDownloadSnapshot) {
+                OutlinedButton(
+                    onClick = { viewModel.undoWebDavDownload() },
+                    enabled = !webdavBusy && !importing,
+                ) { Text("撤销上次下载") }
+            }
             Button(
                 onClick = {
                     val url = fileUrl() ?: return@Button
@@ -248,6 +255,45 @@ fun KcbWebDavCard(viewModel: AppViewModel, initiallyExpanded: Boolean = false) {
             ) { Text("导出分享码") }
             OutlinedButton(onClick = { joinOpen = true }) { Text("用分享码加入") }
         }
+    }
+    if (confirmDownload) {
+        AlertDialog(
+            onDismissRequest = { confirmDownload = false },
+            title = { Text("从云端下载课表？") },
+            text = { Text("下载会覆盖本机对应学期的课表、考试、便签和调课记录。覆盖前会自动保存一份本机快照，之后可用「撤销上次下载」恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDownload = false
+                    val url = fileUrl() ?: return@TextButton
+                    viewModel.downloadWebDav(url, davUser, davPassword, davNick, davAuto)
+                }) { Text("下载并覆盖") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDownload = false }) { Text("取消") } },
+        )
+    }
+    if (webdavConflict) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissWebDavConflict() },
+            title = { Text("云端有更新") },
+            text = { Text("云端课表已经变化。可以下载云端版本，或强制用本机内容覆盖云端。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val url = fileUrl() ?: return@TextButton
+                    viewModel.dismissWebDavConflict()
+                    viewModel.downloadWebDav(url, davUser, davPassword, davNick, davAuto)
+                }) { Text("下载云端版本") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        val url = fileUrl() ?: return@TextButton
+                        viewModel.dismissWebDavConflict()
+                        viewModel.uploadWebDav(url, davUser, davPassword, davNick, davAuto, force = true)
+                    }) { Text("强制覆盖云端") }
+                    TextButton(onClick = { viewModel.dismissWebDavConflict() }) { Text("取消") }
+                }
+            },
+        )
     }
     shareCode?.let { code ->
         ExportWebDavShareDialog(

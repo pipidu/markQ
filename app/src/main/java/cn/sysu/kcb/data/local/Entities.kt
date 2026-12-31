@@ -96,6 +96,8 @@ data class ExamEntity(
     val startPeriod: Int = 0,
     val endPeriod: Int = 0,
     val extraJson: String = "{}",
+    val source: String = "imported",
+    val locallyEdited: Boolean = false,
 )
 
 @Serializable

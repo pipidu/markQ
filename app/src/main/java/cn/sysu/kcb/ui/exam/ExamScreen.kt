@@ -5,6 +5,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,14 +21,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,8 +79,9 @@ fun ExamScreen(viewModel: AppViewModel) {
             ?: selectedSemester.takeIf { it.isNotBlank() }
             ?: SemesterRange.guessCurrent()
     }
-    val semesterOptions = remember(examSemesterIds) {
-        examSemesterIds.distinct()
+    val semesterOptions = remember(examSemesterIds, selectedSemester) {
+        (examSemesterIds + listOfNotNull(selectedSemester.takeIf { it.isNotBlank() }))
+            .distinct()
             .sortedByDescending { SemesterRange.ordinal(it) ?: Int.MIN_VALUE }
     }
     var examSemester by rememberSaveable { mutableStateOf(selectedSemester) }
@@ -89,6 +95,10 @@ fun ExamScreen(viewModel: AppViewModel) {
         viewModel.settings.map { it.themeColor }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(viewModel.settings.value.themeColor)
     var shareBusy by remember { mutableStateOf(false) }
+    var detailExam by remember { mutableStateOf<ExamEntity?>(null) }
+    var editorExam by remember { mutableStateOf<ExamEntity?>(null) }
+    var editorIsNew by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<ExamEntity?>(null) }
 
     LaunchedEffect(selectedSemester, semesters, examSemesterIds, userPickedSemester, semesterOptions) {
         if (userPickedSemester && examSemester.isNotBlank()) return@LaunchedEffect
@@ -122,6 +132,23 @@ fun ExamScreen(viewModel: AppViewModel) {
     }
 
     Scaffold(
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = {
+                    editorIsNew = true
+                    editorExam = ExamEntity(
+                        acadYearSemester = examSemester.ifBlank { selectedSemester }.ifBlank { SemesterRange.guessCurrent() },
+                        subjectName = "",
+                        examDate = LocalDate.now().toString(),
+                        startTime = "09:00",
+                        endTime = "11:00",
+                        source = "manual",
+                    )
+                },
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "添加考试")
+            }
+        },
         topBar = {
             KcbTopBar(
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -222,7 +249,7 @@ fun ExamScreen(viewModel: AppViewModel) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         when {
-                            examWeeks.isEmpty() -> "暂无考试，请到「我的」导入课表和考试"
+                            examWeeks.isEmpty() -> "暂无考试，可点右下角添加，或到「我的」导入课表和考试"
                             otherSemesterWithExams != null -> "该学期暂无考试，可切换到 $otherSemesterWithExams"
                             else -> "该考试周暂无安排"
                         },
@@ -237,7 +264,12 @@ fun ExamScreen(viewModel: AppViewModel) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(visible, key = { it.id }) { exam ->
-                        Card(Modifier.fillMaxWidth().animateItem()) {
+                        Card(
+                            Modifier
+                                .fillMaxWidth()
+                                .animateItem()
+                                .clickable { detailExam = exam },
+                        ) {
                             Row(
                                 Modifier.padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -266,6 +298,122 @@ fun ExamScreen(viewModel: AppViewModel) {
             }
         }
     }
+
+    detailExam?.let { exam ->
+        AlertDialog(
+            onDismissRequest = { detailExam = null },
+            title = { Text(exam.subjectName.ifBlank { "考试" }) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${exam.examDate}  ${exam.startTime}-${exam.endTime}")
+                    if (exam.classroom.isNotBlank()) Text(exam.classroom)
+                    val tags = listOf(exam.examWeekName, exam.examMode, exam.examStage).filter { it.isNotBlank() }
+                    if (tags.isNotEmpty()) Text(tags.joinToString(" · "))
+                    if (exam.source == "manual") Text("手动添加")
+                    else if (exam.locallyEdited) Text("已手动修改")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    editorIsNew = false
+                    editorExam = exam
+                    detailExam = null
+                }) { Text("编辑") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        pendingDelete = exam
+                        detailExam = null
+                    }) { Text("删除") }
+                    TextButton(onClick = { detailExam = null }) { Text("关闭") }
+                }
+            },
+        )
+    }
+
+    editorExam?.let { exam ->
+        ExamEditorDialog(
+            exam = exam,
+            examWeeks = examWeeks,
+            isNew = editorIsNew,
+            onSave = { next ->
+                viewModel.saveExam(next, editorIsNew)
+                editorExam = null
+            },
+            onDismiss = { editorExam = null },
+        )
+    }
+
+    pendingDelete?.let { exam ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除这场考试？") },
+            text = { Text("删除后本机不再显示「${exam.subjectName}」。重新导入时，手动添加的考试不会被教务数据盖掉。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteExam(exam)
+                    pendingDelete = null
+                }) { Text("删除") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消") } },
+        )
+    }
+}
+
+@Composable
+private fun ExamEditorDialog(
+    exam: ExamEntity,
+    examWeeks: List<ExamWeekEntity>,
+    isNew: Boolean,
+    onSave: (ExamEntity) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var subject by remember(exam.id, isNew) { mutableStateOf(exam.subjectName) }
+    var date by remember(exam.id, isNew) { mutableStateOf(exam.examDate) }
+    var start by remember(exam.id, isNew) { mutableStateOf(exam.startTime) }
+    var end by remember(exam.id, isNew) { mutableStateOf(exam.endTime) }
+    var place by remember(exam.id, isNew) { mutableStateOf(exam.classroom) }
+    var weekName by remember(exam.id, isNew) { mutableStateOf(exam.examWeekName) }
+    var weekId by remember(exam.id, isNew) { mutableStateOf(exam.examWeekId.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isNew) "添加考试" else "编辑考试") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(subject, { subject = it }, label = { Text("科目") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(date, { date = it }, label = { Text("日期 YYYY-MM-DD") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(start, { start = it }, label = { Text("开始时间") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(end, { end = it }, label = { Text("结束时间") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(place, { place = it }, label = { Text("地点") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(weekName, { weekName = it }, label = { Text("考试周") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val parsed = runCatching { LocalDate.parse(date.trim().take(10)) }.getOrNull()
+                    val matchedWeek = examWeeks.firstOrNull {
+                        it.examWeekName == weekName.trim() || it.examWeekId == weekId
+                    }
+                    onSave(
+                        exam.copy(
+                            subjectName = subject.trim(),
+                            examDate = parsed?.toString() ?: date.trim(),
+                            startTime = start.trim(),
+                            endTime = end.trim(),
+                            classroom = place.trim(),
+                            examWeekName = weekName.trim(),
+                            examWeekId = matchedWeek?.examWeekId ?: weekId.ifBlank { weekName.trim().ifBlank { null } },
+                            dayOfWeek = parsed?.dayOfWeek?.value ?: exam.dayOfWeek,
+                        ),
+                    )
+                },
+                enabled = subject.isNotBlank() && date.isNotBlank(),
+            ) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
 private fun shortWeekName(name: String): String = when {

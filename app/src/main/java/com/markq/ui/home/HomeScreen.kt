@@ -309,6 +309,7 @@ fun HomeScreen(
                                 sync.running && !hasAnyMarks -> stringResource(R.string.syncing)
                                 searchQuery.isNotBlank() -> stringResource(R.string.empty_search)
                                 listFilter is MarkListFilter.Completed -> stringResource(R.string.empty_completed)
+                                listFilter is MarkListFilter.RecentlyDeleted -> stringResource(R.string.empty_recently_deleted)
                                 listFilter is MarkListFilter.Tag -> stringResource(R.string.empty_tag_filter)
                                 hasCompleted -> stringResource(R.string.empty_active_marks)
                                 else -> stringResource(R.string.empty_marks)
@@ -323,16 +324,32 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(entries, key = { it.entry.id }) { row ->
-                            SwipeMarkRow(
-                                row = row,
-                                onToggleComplete = { vm.complete(row.entry.id) },
-                                onDeleteRequest = { pendingDelete = row.entry.id },
-                                onOpen = { onOpen(row.entry.id) },
-                                onOpenImage = { file, name -> viewing = file to name },
-                                onOpenMaps = { lat, lng, name ->
-                                    mapsTarget = MapsNavTarget(lat, lng, name)
-                                },
-                            )
+                            if (listFilter is MarkListFilter.RecentlyDeleted) {
+                                Column {
+                                    MarkCard(
+                                        row = row,
+                                        onOpen = { onOpen(row.entry.id) },
+                                        onOpenImage = { file, name -> viewing = file to name },
+                                        onOpenMaps = { lat, lng, name ->
+                                            mapsTarget = MapsNavTarget(lat, lng, name)
+                                        },
+                                    )
+                                    TextButton(onClick = { vm.restore(row.entry.id) }) {
+                                        Text(stringResource(R.string.restore_mark))
+                                    }
+                                }
+                            } else {
+                                SwipeMarkRow(
+                                    row = row,
+                                    onToggleComplete = { vm.complete(row.entry.id) },
+                                    onDeleteRequest = { pendingDelete = row.entry.id },
+                                    onOpen = { onOpen(row.entry.id) },
+                                    onOpenImage = { file, name -> viewing = file to name },
+                                    onOpenMaps = { lat, lng, name ->
+                                        mapsTarget = MapsNavTarget(lat, lng, name)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -486,7 +503,7 @@ private fun SwipeMarkRow(
 }
 
 @Composable
-private fun MarkCard(
+internal fun MarkCard(
     row: EntryWithAttachments,
     onOpen: () -> Unit,
     onOpenImage: (File, String) -> Unit,
@@ -809,6 +826,11 @@ private fun TagFilterRow(
             selected = selected is MarkListFilter.Completed,
             onClick = { onSelect(MarkListFilter.Completed) },
             label = { Text(stringResource(R.string.filter_completed)) },
+        )
+        FilterChip(
+            selected = selected is MarkListFilter.RecentlyDeleted,
+            onClick = { onSelect(MarkListFilter.RecentlyDeleted) },
+            label = { Text(stringResource(R.string.filter_recently_deleted)) },
         )
     }
 }

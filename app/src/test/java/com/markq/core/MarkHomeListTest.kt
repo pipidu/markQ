@@ -25,6 +25,14 @@ class MarkListQueryTest {
         )
         assertEquals(MarkListQuery.Completed, MarkListQuery.forFilter(MarkListFilter.Completed, emptySet()))
     }
+
+    @Test
+    fun recentlyDeletedFilterUsesDeletedQuery() {
+        assertEquals(
+            MarkListQuery.RecentlyDeleted,
+            MarkListQuery.forFilter(MarkListFilter.RecentlyDeleted, setOf("ignored")),
+        )
+    }
 }
 
 class MarkHomeListTest {

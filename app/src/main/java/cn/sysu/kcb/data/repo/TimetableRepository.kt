@@ -16,6 +16,7 @@ import cn.sysu.kcb.data.local.WeekdayEntity
 import cn.sysu.kcb.domain.CourseColors
 import cn.sysu.kcb.domain.DefaultPeriods
 import cn.sysu.kcb.domain.ScheduleAdjustments
+import cn.sysu.kcb.domain.incomingImportedExamsToInsert
 import cn.sysu.kcb.domain.incomingImportedToInsert
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -152,10 +153,24 @@ class TimetableRepository(private val db: AppDatabase) {
 
     suspend fun replaceExams(semester: String, items: List<ExamEntity>) {
         db.withTransaction {
-            db.examDao().deleteSemester(semester)
-            if (items.isNotEmpty()) db.examDao().upsertAll(items)
+            val retained = db.examDao().list(semester)
+                .filter { it.source == "manual" || it.locallyEdited }
+            db.examDao().deleteImported(semester)
+            val toInsert = incomingImportedExamsToInsert(
+                items.map { it.copy(source = "imported", locallyEdited = false) },
+                retained,
+            )
+            if (toInsert.isNotEmpty()) db.examDao().upsertAll(toInsert.map { it.copy(id = 0) })
         }
     }
+
+    suspend fun getExam(id: Long) = db.examDao().get(id)
+
+    suspend fun addExam(item: ExamEntity): Long = db.examDao().insert(item.copy(id = 0))
+
+    suspend fun updateExam(item: ExamEntity) = db.examDao().update(item)
+
+    suspend fun deleteExam(item: ExamEntity) = db.examDao().delete(item)
 
     suspend fun replaceExamWeeks(semester: String, items: List<ExamWeekEntity>) {
         db.withTransaction {

@@ -52,9 +52,13 @@ val MIGRATION_5_6 = Migration(5, 6) { db: SupportSQLiteDatabase ->
     db.execSQL("UPDATE entries SET syncedScope = 'shared' WHERE remoteEtag IS NOT NULL")
 }
 
+val MIGRATION_6_7 = Migration(6, 7) { db: SupportSQLiteDatabase ->
+    db.execSQL("ALTER TABLE entries ADD COLUMN remindOnTarget INTEGER NOT NULL DEFAULT 0")
+}
+
 @Database(
     entities = [EntryEntity::class, AttachmentEntity::class, SyncCursorEntity::class, TemplateEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class MarkDatabase : RoomDatabase() {

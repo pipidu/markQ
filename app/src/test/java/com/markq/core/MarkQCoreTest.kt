@@ -1123,11 +1123,11 @@ class SyncConflictTest {
             SyncConflict.filesFollowMergedEntry(preMergeDeleted = true, mergedDeleted = false),
         )
         assertEquals(
-            SyncConflict.FileAction.DeleteRemoteFiles,
+            SyncConflict.FileAction.KeepRemoteFiles,
             SyncConflict.filesFollowMergedEntry(preMergeDeleted = true, mergedDeleted = true),
         )
         assertEquals(
-            SyncConflict.FileAction.DeleteRemoteFiles,
+            SyncConflict.FileAction.KeepRemoteFiles,
             SyncConflict.filesFollowMergedEntry(preMergeDeleted = false, mergedDeleted = true),
         )
         assertEquals(

@@ -7,6 +7,7 @@ import cn.sysu.kcb.data.local.FriendPackEntity
 import cn.sysu.kcb.data.prefs.SettingsRepository
 import cn.sysu.kcb.data.prefs.WebDavSecrets
 import cn.sysu.kcb.data.repo.FriendRepository
+import cn.sysu.kcb.data.repo.KcbDownloadSnapshot
 import cn.sysu.kcb.data.repo.ShareService
 import kotlinx.coroutines.CancellationException
 
@@ -18,7 +19,7 @@ class WebDavSyncService(
     private val secrets: WebDavSecrets,
     private val friends: FriendRepository,
 ) {
-    suspend fun upload() {
+    suspend fun upload(force: Boolean = false) {
         val creds = requireCreds()
         val body = share.exportAllJson(creds.nickname)
         val snap = settings.snapshot()
@@ -32,18 +33,44 @@ class WebDavSyncService(
         if (checkedNickname) {
             ensureNicknameAvailable(creds.url, creds.user, creds.password, creds.nickname)
         }
-        client.upload(creds.url, creds.user, creds.password, body)
+        try {
+            val etag = client.upload(
+                creds.url,
+                creds.user,
+                creds.password,
+                body,
+                ifMatch = snap.webdavFileEtag,
+                force = force,
+            )
+            settings.setWebDavEtags(fileEtag = etag.orEmpty())
+            settings.setWebDavConflict(false)
+        } catch (e: WebDavConflictException) {
+            settings.setWebDavConflict(true)
+            settings.setWebDavLastSync(System.currentTimeMillis(), "云端有更新")
+            throw e
+        }
         if (creds.nickname.isNotBlank()) {
-            uploadNicknameFile(creds, body, alreadyChecked = true)
+            uploadNicknameFile(creds, body, alreadyChecked = true, force = force)
         }
         settings.setWebDavLastSync(System.currentTimeMillis(), "已上传到云端")
     }
 
     suspend fun download(): String {
         val creds = requireCreds()
-        val json = client.download(creds.url, creds.user, creds.password)
-        val semester = share.importJson(json)
+        val snapshot = share.exportAllJson(creds.nickname)
+        KcbDownloadSnapshot.write(context, snapshot)
+        val got = client.downloadWithEtag(creds.url, creds.user, creds.password)
+        val semester = share.importJson(got.body)
+        settings.setWebDavEtags(fileEtag = got.etag.orEmpty())
+        settings.setWebDavConflict(false)
         settings.setWebDavLastSync(System.currentTimeMillis(), "已从云端导入")
+        return semester
+    }
+
+    suspend fun undoLastDownload(): String {
+        val json = KcbDownloadSnapshot.read(context) ?: error("没有可撤销的下载快照")
+        val semester = share.importJson(json)
+        settings.setWebDavLastSync(System.currentTimeMillis(), "已撤销上次下载")
         return semester
     }
 
@@ -74,13 +101,25 @@ class WebDavSyncService(
             if (probeNickname) {
                 ensureNicknameAvailable(creds.url, creds.user, creds.password, creds.nickname)
             }
-            client.upload(creds.url, creds.user, creds.password, body)
+            val etag = client.upload(
+                creds.url,
+                creds.user,
+                creds.password,
+                body,
+                ifMatch = snap.webdavFileEtag,
+            )
+            settings.setWebDavEtags(fileEtag = etag.orEmpty())
+            settings.setWebDavConflict(false)
             if (creds.nickname.isNotBlank()) {
                 pullFriends(creds, body, nicknameAlreadyChecked = true)
             } else {
                 settings.setWebDavLastSync(now, "已自动上传到云端")
                 "已自动上传到云端"
             }
+        } catch (e: WebDavConflictException) {
+            settings.setWebDavConflict(true)
+            settings.setWebDavLastSync(now, "云端有更新")
+            throw e
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -156,7 +195,12 @@ class WebDavSyncService(
         }
     }
 
-    private suspend fun uploadNicknameFile(creds: Creds, body: String, alreadyChecked: Boolean = false) {
+    private suspend fun uploadNicknameFile(
+        creds: Creds,
+        body: String,
+        alreadyChecked: Boolean = false,
+        force: Boolean = false,
+    ) {
         if (!alreadyChecked) {
             ensureNicknameAvailable(creds.url, creds.user, creds.password, creds.nickname)
         }
@@ -165,7 +209,22 @@ class WebDavSyncService(
             WebDavClient.normalizeFileUrl(creds.url),
             WebDavClient.nicknameFilename(creds.nickname),
         ).toString()
-        client.upload(url, creds.user, creds.password, body)
+        val snap = settings.snapshot()
+        try {
+            val etag = client.upload(
+                url,
+                creds.user,
+                creds.password,
+                body,
+                ifMatch = snap.webdavNickEtag,
+                force = force,
+            )
+            settings.setWebDavEtags(fileEtag = null, nickEtag = etag.orEmpty())
+        } catch (e: WebDavConflictException) {
+            settings.setWebDavConflict(true)
+            settings.setWebDavLastSync(System.currentTimeMillis(), "云端有更新")
+            throw e
+        }
         settings.setWebDavLastUploadedNickname(creds.nickname)
     }
 

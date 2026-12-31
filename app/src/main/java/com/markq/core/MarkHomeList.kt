@@ -10,11 +10,13 @@ sealed class MarkListQuery {
     data object Incomplete : MarkListQuery()
     data class IncompleteOrIds(val ids: List<String>) : MarkListQuery()
     data object Completed : MarkListQuery()
+    data object RecentlyDeleted : MarkListQuery()
 
     companion object {
         fun forFilter(filter: MarkListFilter, keptVisible: Set<String>): MarkListQuery =
             when (filter) {
                 MarkListFilter.Completed -> Completed
+                MarkListFilter.RecentlyDeleted -> RecentlyDeleted
                 else -> if (keptVisible.isEmpty()) {
                     Incomplete
                 } else {

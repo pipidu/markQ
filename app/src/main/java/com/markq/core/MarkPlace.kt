@@ -83,6 +83,7 @@ object MarkPlace {
 sealed class MarkListFilter {
     data object All : MarkListFilter()
     data object Completed : MarkListFilter()
+    data object RecentlyDeleted : MarkListFilter()
     data class Tag(val name: String) : MarkListFilter()
 }
 
@@ -96,6 +97,7 @@ object MarkListVisibility {
         when (filter) {
             MarkListFilter.All -> !completed || stayVisible
             MarkListFilter.Completed -> completed
+            MarkListFilter.RecentlyDeleted -> true
             is MarkListFilter.Tag -> (!completed || stayVisible) && MarkTags.contains(
                 MarkTags.encode(tags),
                 filter.name,

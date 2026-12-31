@@ -96,7 +96,7 @@ interface JwxtApi {
 
 class SessionExpiredException(message: String = "登录已失效，请重新登录教务系统") : java.io.IOException(message)
 
-class ImportFailedException(message: String) : Exception(message)
+open class ImportFailedException(message: String) : Exception(message)
 
 enum class SessionStatus { Valid, LoggedOut, Expired, Unreachable }
 

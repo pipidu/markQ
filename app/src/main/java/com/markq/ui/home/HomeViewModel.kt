@@ -60,22 +60,37 @@ class HomeViewModel(
     }.flatMapLatest { q ->
         val source = when (val query = MarkListQuery.forFilter(q.filter, q.kept)) {
             MarkListQuery.Completed -> repo.observeCompletedEntries()
+            MarkListQuery.RecentlyDeleted -> repo.observeRecentlyDeleted()
             MarkListQuery.Incomplete -> repo.observeIncompleteEntries()
             is MarkListQuery.IncompleteOrIds -> repo.observeIncompleteOrIds(query.ids)
         }
         source.map { rows ->
             rows.filter { row ->
                 MarkScope.normalize(row.entry.scope) == q.scope &&
-                    MarkHomeList.matches(
-                        completed = row.entry.completed,
-                        storedTags = row.entry.tags,
-                        text = row.entry.text,
-                        createdBy = row.entry.createdBy,
-                        completedBy = row.entry.completedBy,
-                        filter = q.filter,
-                        stayVisible = row.entry.id in q.kept,
-                        query = q.query,
-                    )
+                    (
+                        q.filter is MarkListFilter.RecentlyDeleted ||
+                            MarkHomeList.matches(
+                                completed = row.entry.completed,
+                                storedTags = row.entry.tags,
+                                text = row.entry.text,
+                                createdBy = row.entry.createdBy,
+                                completedBy = row.entry.completedBy,
+                                filter = q.filter,
+                                stayVisible = row.entry.id in q.kept,
+                                query = q.query,
+                            )
+                        ) &&
+                    (
+                        q.query.isBlank() ||
+                            q.filter !is MarkListFilter.RecentlyDeleted ||
+                            com.markq.core.MarkSearch.matches(
+                                q.query,
+                                row.entry.text,
+                                com.markq.core.MarkTags.decode(row.entry.tags),
+                                row.entry.createdBy,
+                                row.entry.completedBy,
+                            )
+                        )
             }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -186,6 +201,10 @@ class HomeViewModel(
 
     fun delete(id: String) {
         viewModelScope.launch { repo.delete(id) }
+    }
+
+    fun restore(id: String) {
+        viewModelScope.launch { repo.restore(id) }
     }
 }
 

@@ -107,6 +107,8 @@ data class UpcomingItem(
     val place: String,
     val color: Long,
     val ongoing: Boolean,
+    val kind: String = "课程",
+    val sortAt: Long = 0L,
 )
 
 data class WidgetState(
@@ -119,6 +121,7 @@ data class WidgetState(
     val periods: List<PeriodEntity>,
     val weekNo: Int,
     val upcoming: List<UpcomingItem>,
+    val todayExams: List<cn.sysu.kcb.data.local.ExamEntity> = emptyList(),
 )
 
 object WidgetData {
@@ -160,6 +163,39 @@ object WidgetData {
             placedCourses(courses, weekNo, adjustments).filter { !it.muted }.map { it.course }
         }
         val weekday = weekdayName(today.dayOfWeek.value)
+        val exams = app.container.timetable.listAllExams()
+        val todayKey = today.toString()
+        val todayExams = exams.filter { it.examDate.take(10) == todayKey }
+            .sortedBy { it.startTime }
+        val marks = if (com.markq.MarkQRuntime.isReady) {
+            runCatching { com.markq.MarkQRuntime.container.repository.listActiveEntries() }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val pinSources = marks.map { row ->
+            cn.sysu.kcb.domain.MarkTimetableSource(
+                id = row.entry.id,
+                text = row.entry.text,
+                color = row.entry.color,
+                occurredAt = row.entry.occurredAt,
+                targetAt = row.entry.targetAt,
+                showOccurredOnTimetable = row.entry.showOccurredOnTimetable,
+                showTargetOnTimetable = row.entry.showTargetOnTimetable,
+                independent = com.markq.core.MarkScope.isIndependent(row.entry.scope),
+                deleted = row.entry.deleted,
+            )
+        }
+        val weekPins = if (weekNo != null) {
+            cn.sysu.kcb.domain.MarkTimetablePins.pinsForWeek(
+                pinSources,
+                weekNo,
+                weeks,
+                periods,
+                startMillis,
+            )
+        } else {
+            emptyList()
+        }
         return WidgetState(
             theme = settings.themeColor,
             title = "今日课程",
@@ -173,7 +209,15 @@ object WidgetData {
             weekCourses = weekCards,
             periods = periods,
             weekNo = weekNo ?: 0,
-            upcoming = upcomingClasses(courses, periods, weeks, startMillis, 2, settings.themeColor, adjustments),
+            upcoming = mixUpcoming(
+                courses = upcomingClasses(courses, periods, weeks, startMillis, 8, settings.themeColor, adjustments),
+                exams = exams,
+                marks = marks,
+                pins = weekPins,
+                limit = 2,
+                theme = settings.themeColor,
+            ),
+            todayExams = todayExams,
         )
     }
 
@@ -222,17 +266,69 @@ object WidgetData {
                     offset == 1 -> "明天 $timeRange".trim()
                     else -> "${date.monthValue}/${date.dayOfMonth} ${weekdayName(date.dayOfWeek.value)} $timeRange".trim()
                 }
+                val startAt = date.atTime(start ?: LocalTime.MIDNIGHT)
+                    .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
                 result += UpcomingItem(
                     name = course.courseName.trim(),
                     whenText = whenText,
                     place = compactPlace(course.place),
                     color = CourseColors.display(course.color, course.courseName, theme),
                     ongoing = ongoing,
+                    kind = "课程",
+                    sortAt = startAt,
                 )
                 if (result.size >= limit) break
             }
         }
         return result
+    }
+
+    internal fun mixUpcoming(
+        courses: List<UpcomingItem>,
+        exams: List<cn.sysu.kcb.data.local.ExamEntity>,
+        marks: List<com.markq.data.local.EntryWithAttachments>,
+        pins: List<cn.sysu.kcb.domain.MarkTimetablePin>,
+        limit: Int,
+        theme: Long,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): List<UpcomingItem> {
+        val zone = java.time.ZoneId.systemDefault()
+        val extras = mutableListOf<UpcomingItem>()
+        for (exam in exams) {
+            val date = runCatching { LocalDate.parse(exam.examDate.take(10)) }.getOrNull() ?: continue
+            val start = parseHm(exam.startTime) ?: LocalTime.of(8, 0)
+            val at = date.atTime(start).atZone(zone).toInstant().toEpochMilli()
+            if (at < nowMillis) continue
+            extras += UpcomingItem(
+                name = exam.subjectName,
+                whenText = listOf(exam.examDate.take(10), exam.startTime, exam.endTime)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" "),
+                place = compactPlace(exam.classroom),
+                color = 0xFFB42318,
+                ongoing = false,
+                kind = "考试",
+                sortAt = at,
+            )
+        }
+        val targetPinIds = pins.filter { it.kind == cn.sysu.kcb.domain.MarkPinKind.Target }.map { it.entryId }.toSet()
+        for (row in marks) {
+            val target = row.entry.targetAt ?: continue
+            val pinned = row.entry.showTargetOnTimetable || row.entry.id in targetPinIds
+            if (!pinned || row.entry.deleted || row.entry.completed) continue
+            if (target < nowMillis) continue
+            val zoned = java.time.Instant.ofEpochMilli(target).atZone(zone)
+            extras += UpcomingItem(
+                name = row.entry.text.trim().ifBlank { "（无文字）" },
+                whenText = zoned.toLocalDateTime().format(DateTimeFormatter.ofPattern("M/d HH:mm")),
+                place = row.entry.placeName.orEmpty(),
+                color = com.markq.core.MarkColor.parseArgb(row.entry.color) ?: theme,
+                ongoing = false,
+                kind = "标记",
+                sortAt = target,
+            )
+        }
+        return (courses + extras).sortedBy { it.sortAt }.take(limit)
     }
 
     private fun parseHm(raw: String): LocalTime? {
@@ -274,6 +370,16 @@ private fun TodayContent(state: WidgetState) {
     ) {
         Text(state.title, style = TextStyle(color = ColorProvider(theme), fontWeight = FontWeight.Bold, fontSize = 16.sp))
         Text(state.subtitle, style = TextStyle(color = ColorProvider(Color(0xFF667085)), fontSize = 12.sp))
+        if (state.todayExams.isNotEmpty()) {
+            val examLine = state.todayExams.joinToString(" · ") { exam ->
+                listOf(exam.startTime, exam.subjectName, exam.classroom).filter { it.isNotBlank() }.joinToString(" ")
+            }
+            Text(
+                "今日考试 $examLine",
+                style = TextStyle(color = ColorProvider(Color(0xFFB42318)), fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                maxLines = 2,
+            )
+        }
         Spacer(GlanceModifier.height(10.dp))
         if (state.today.isEmpty()) {
             Box(
@@ -472,7 +578,7 @@ private fun NextContent(state: WidgetState) {
                     horizontalAlignment = Alignment.Start,
                 ) {
                     Text(
-                        item.name,
+                        if (item.kind == "课程") item.name else "${item.kind} ${item.name}",
                         style = TextStyle(
                             color = ColorProvider(Color.White),
                             fontSize = 10.sp,

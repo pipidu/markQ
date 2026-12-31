@@ -77,6 +77,7 @@ class ClassAlarmScheduler(private val context: Context) {
         manager.createNotificationChannel(makeChannel(CHANNEL_EXAM, context.getString(R.string.channel_exam), alarm = false))
         manager.createNotificationChannel(makeChannel(CHANNEL_CLASS_ALARM, context.getString(R.string.channel_class_alarm), alarm = true))
         manager.createNotificationChannel(makeChannel(CHANNEL_EXAM_ALARM, context.getString(R.string.channel_exam_alarm), alarm = true))
+        manager.createNotificationChannel(makeChannel(CHANNEL_MARK, context.getString(R.string.channel_mark), alarm = false))
     }
 
     fun diagnostics(): ReminderDiagnostics {
@@ -91,13 +92,23 @@ class ClassAlarmScheduler(private val context: Context) {
         return ReminderDiagnostics(notify, exact, battery)
     }
 
-    fun showReminder(title: String, body: String, channel: String, alarmStyle: Boolean = false) {
+    fun showReminder(
+        title: String,
+        body: String,
+        channel: String,
+        alarmStyle: Boolean = false,
+        markId: String? = null,
+    ) {
         ensureChannels()
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        val launchIntent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (!markId.isNullOrBlank()) {
+            launchIntent.putExtra(EXTRA_MARK_ID, markId)
+        }
         val launch = PendingIntent.getActivity(
             context,
-            0,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            markId?.hashCode() ?: 0,
+            launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, channel)
@@ -200,6 +211,7 @@ class ClassAlarmScheduler(private val context: Context) {
                 }
             }
         }
+        scheduleMarkReminders(now, codes)
         for (refresh in widgetRefreshTimes(now, courses, periods, weeks, semesterStartMillis, adjustments)) {
             val code = requestCode("w", 0L, refresh.at.toString())
             if (schedule(code, refresh.at, title = "", body = "", channel = classChannel, persist = false, alarmStyle = false, kind = refresh.kind)) {
@@ -207,6 +219,30 @@ class ClassAlarmScheduler(private val context: Context) {
             }
         }
         prefs.edit().putStringSet(KEY_CODES, codes).apply()
+    }
+
+    private suspend fun scheduleMarkReminders(
+        now: LocalDateTime,
+        codes: MutableSet<String>,
+    ) {
+        if (!com.markq.MarkQRuntime.isReady) return
+        val rows = runCatching {
+            com.markq.MarkQRuntime.container.repository.listActiveEntries()
+        }.getOrDefault(emptyList())
+        for (row in rows) {
+            val entry = row.entry
+            if (!entry.remindOnTarget || entry.completed || entry.deleted) continue
+            val targetAt = entry.targetAt ?: continue
+            val trigger = java.time.Instant.ofEpochMilli(targetAt)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toLocalDateTime()
+            if (!trigger.isAfter(now)) continue
+            val code = requestCode("m", entry.id.hashCode().toLong(), targetAt.toString())
+            val body = entry.text.trim().ifBlank { "标记到点了" }
+            if (schedule(code, trigger, "标记提醒", body, CHANNEL_MARK, persist = false, alarmStyle = false, markId = entry.id)) {
+                codes += code.toString()
+            }
+        }
     }
 
     private fun schedule(
@@ -218,6 +254,7 @@ class ClassAlarmScheduler(private val context: Context) {
         persist: Boolean = true,
         alarmStyle: Boolean = false,
         kind: String = ALARM_KIND_REMINDER,
+        markId: String? = null,
     ): Boolean {
         val intent = Intent(context, ClassAlarmReceiver::class.java).apply {
             action = "$ACTION_REMIND.$requestCode"
@@ -226,6 +263,7 @@ class ClassAlarmScheduler(private val context: Context) {
             putExtra(EXTRA_CHANNEL, channel)
             putExtra(EXTRA_ALARM, alarmStyle)
             putExtra(EXTRA_KIND, kind)
+            if (!markId.isNullOrBlank()) putExtra(EXTRA_MARK_ID, markId)
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
         }
         val pending = PendingIntent.getBroadcast(
@@ -308,11 +346,13 @@ class ClassAlarmScheduler(private val context: Context) {
         const val CHANNEL_EXAM = "exam_reminders_v2"
         const val CHANNEL_CLASS_ALARM = "class_alarms_v2"
         const val CHANNEL_EXAM_ALARM = "exam_alarms_v2"
+        const val CHANNEL_MARK = "mark_reminders_v1"
         const val EXTRA_TITLE = "title"
         const val EXTRA_BODY = "body"
         const val EXTRA_CHANNEL = "channel"
         const val EXTRA_ALARM = "alarm"
         const val EXTRA_KIND = "kind"
+        const val EXTRA_MARK_ID = "mark_id"
         const val ACTION_REMIND = "cn.sysu.kcb.action.REMIND"
         private const val KEY_CODES = "codes"
         private const val KEY_LEGACY_CLEARED = "legacy_codes_cleared"
@@ -340,6 +380,7 @@ class ClassAlarmReceiver : BroadcastReceiver() {
         val channel = intent.getStringExtra(ClassAlarmScheduler.EXTRA_CHANNEL)
             ?: ClassAlarmScheduler.CHANNEL_CLASS
         val alarmStyle = intent.getBooleanExtra(ClassAlarmScheduler.EXTRA_ALARM, false)
+        val markId = intent.getStringExtra(ClassAlarmScheduler.EXTRA_MARK_ID)
         val kind = intent.getStringExtra(ClassAlarmScheduler.EXTRA_KIND)
             ?: if (title.isNullOrBlank()) ALARM_KIND_WIDGET else ALARM_KIND_REMINDER
         val scheduler = (context.applicationContext as? KcbApp)?.container?.alarms
@@ -348,7 +389,7 @@ class ClassAlarmReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 if (kind == ALARM_KIND_REMINDER && !title.isNullOrBlank()) {
-                    scheduler.showReminder(title, body, channel, alarmStyle)
+                    scheduler.showReminder(title, body, channel, alarmStyle, markId)
                 }
                 WidgetData.refreshAll(context.applicationContext)
                 if (shouldExtendClassReminderWindow(kind)) {

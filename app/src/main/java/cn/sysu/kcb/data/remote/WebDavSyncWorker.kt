@@ -21,7 +21,9 @@ class WebDavSyncWorker(
             app.container.webdav.autoSync(force = false)
             Result.success()
         }.getOrElse {
-            if (runAttemptCount < 3) Result.retry() else Result.success()
+            if (it is WebDavConflictException) Result.success()
+            else if (runAttemptCount < 3) Result.retry()
+            else Result.success()
         }
     }
 

@@ -139,8 +139,23 @@ interface ExamDao {
     @Query("SELECT * FROM exams")
     suspend fun listAll(): List<ExamEntity>
 
+    @Query("SELECT * FROM exams WHERE id = :id")
+    suspend fun get(id: Long): ExamEntity?
+
+    @Insert
+    suspend fun insert(item: ExamEntity): Long
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<ExamEntity>)
+
+    @Update
+    suspend fun update(item: ExamEntity)
+
+    @Delete
+    suspend fun delete(item: ExamEntity)
+
+    @Query("DELETE FROM exams WHERE acadYearSemester = :sem AND source = 'imported' AND locallyEdited = 0")
+    suspend fun deleteImported(sem: String)
 
     @Query("DELETE FROM exams WHERE acadYearSemester = :sem")
     suspend fun deleteSemester(sem: String)

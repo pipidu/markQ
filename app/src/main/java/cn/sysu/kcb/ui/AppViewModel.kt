@@ -45,6 +45,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -103,6 +104,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val webdavBusy = MutableStateFlow(false)
     val webdavHasPassword = MutableStateFlow(false)
     val webdavNicknameError = MutableStateFlow<String?>(null)
+    val webdavConflict = MutableStateFlow(false)
+    val hasDownloadSnapshot = MutableStateFlow(false)
     private var lastUpdateCheckAt = 0L
     private var installWhenDownloadDone = false
     private var handledApkWorkId: java.util.UUID? = null
@@ -116,7 +119,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             loggedIn.value = hasSession
             sessionStatus.value = if (hasSession) SessionStatus.Valid else SessionStatus.LoggedOut
             webdavHasPassword.value = container.webdavSecrets.hasPassword()
+            webdavConflict.value = container.settings.snapshot().webdavConflict
+            hasDownloadSnapshot.value = cn.sysu.kcb.data.repo.KcbDownloadSnapshot.exists(getApplication())
             runCatching { refreshAlarms() }
+        }
+        viewModelScope.launch {
+            container.settings.settings.collect { snap ->
+                webdavConflict.value = snap.webdavConflict
+            }
         }
         viewModelScope.launch {
             timetableSnapshot.filterNotNull().first()
@@ -699,14 +709,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         password: String,
         nickname: String,
         autoSync: Boolean,
+        force: Boolean = false,
     ) = viewModelScope.launch {
         webdavBusy.value = true
         runCatching {
             persistWebDav(url, user, password, nickname, autoSync)
-            container.webdav.upload()
+            container.webdav.upload(force = force)
         }
-            .onSuccess { message.value = "已上传课表到 WebDAV" }
-            .onFailure { applyWebDavFailure(it, "上传失败") }
+            .onSuccess {
+                webdavConflict.value = false
+                message.value = "已上传课表到 WebDAV"
+            }
+            .onFailure {
+                if (it is cn.sysu.kcb.data.remote.WebDavConflictException) {
+                    webdavConflict.value = true
+                    message.value = "云端有更新"
+                } else {
+                    applyWebDavFailure(it, "上传失败")
+                }
+            }
         webdavBusy.value = false
     }
 
@@ -725,6 +746,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
             .onSuccess {
                 if (it.isNotBlank()) container.settings.setSelectedSemester(it)
+                hasDownloadSnapshot.value = true
+                webdavConflict.value = false
                 message.value = "已从 WebDAV 导入课表"
                 openTimetableAt.value = System.currentTimeMillis()
                 refreshAlarms()
@@ -733,6 +756,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .onFailure { applyWebDavFailure(it, "下载失败") }
         importing.value = false
         webdavBusy.value = false
+    }
+
+    fun undoWebDavDownload() = viewModelScope.launch {
+        webdavBusy.value = true
+        importing.value = true
+        runCatching { container.webdav.undoLastDownload() }
+            .onSuccess {
+                if (it.isNotBlank()) container.settings.setSelectedSemester(it)
+                message.value = "已撤销上次下载"
+                refreshAlarms()
+                WidgetData.refreshAll(getApplication())
+            }
+            .onFailure { applyWebDavFailure(it, "撤销失败") }
+        importing.value = false
+        webdavBusy.value = false
+    }
+
+    fun dismissWebDavConflict() {
+        viewModelScope.launch {
+            container.settings.setWebDavConflict(false)
+            webdavConflict.value = false
+        }
     }
 
     fun syncFriendsWebDav(
@@ -770,6 +815,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun applyWebDavFailure(error: Throwable, fallback: String) {
+        if (error is cn.sysu.kcb.data.remote.WebDavConflictException) {
+            webdavConflict.value = true
+            message.value = "云端有更新"
+            return
+        }
         if (error.message == WebDavSyncService.NICKNAME_TAKEN) {
             webdavNicknameError.value = error.message
         }
@@ -892,6 +942,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveCourse(course: CourseEntity, isNew: Boolean) = viewModelScope.launch {
         if (isNew) container.timetable.addCourse(course) else container.timetable.updateCourse(course)
+        refreshAlarms()
+        WidgetData.refreshAll(getApplication())
+    }
+
+    fun saveExam(exam: cn.sysu.kcb.data.local.ExamEntity, isNew: Boolean) = viewModelScope.launch {
+        container.timetable.ensureSemester(exam.acadYearSemester)
+        if (isNew) {
+            container.timetable.addExam(exam.copy(source = "manual", locallyEdited = false))
+        } else {
+            val source = exam.source.ifBlank { "imported" }
+            container.timetable.updateExam(
+                exam.copy(
+                    source = source,
+                    locallyEdited = source != "manual",
+                ),
+            )
+        }
+        refreshAlarms()
+        WidgetData.refreshAll(getApplication())
+    }
+
+    fun deleteExam(exam: cn.sysu.kcb.data.local.ExamEntity) = viewModelScope.launch {
+        container.timetable.deleteExam(exam)
         refreshAlarms()
         WidgetData.refreshAll(getApplication())
     }

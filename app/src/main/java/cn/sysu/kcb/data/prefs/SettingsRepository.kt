@@ -32,6 +32,9 @@ data class UserSettings(
     val webdavLastSyncAt: Long = 0L,
     val webdavLastMessage: String = "",
     val webdavLastUploadedNickname: String = "",
+    val webdavFileEtag: String = "",
+    val webdavNickEtag: String = "",
+    val webdavConflict: Boolean = false,
     val webdavMigrationMode: Boolean = false,
     val updateUseMirror: Boolean = true,
     val updateUseMirror2: Boolean = true,
@@ -442,6 +445,17 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    suspend fun setWebDavEtags(fileEtag: String?, nickEtag: String? = null) {
+        context.dataStore.edit {
+            if (fileEtag != null) it[Keys.webdavFileEtag] = fileEtag
+            if (nickEtag != null) it[Keys.webdavNickEtag] = nickEtag
+        }
+    }
+
+    suspend fun setWebDavConflict(conflict: Boolean) {
+        context.dataStore.edit { it[Keys.webdavConflict] = conflict }
+    }
+
     private fun Preferences.toSettings() = UserSettings(
         themeColor = this[Keys.themeColor] ?: SettingsRepository.DEFAULT_THEME_COLOR,
         themeMode = this[Keys.themeMode] ?: SettingsRepository.THEME_MODE_SYSTEM,
@@ -460,6 +474,9 @@ class SettingsRepository(private val context: Context) {
         webdavLastSyncAt = this[Keys.webdavLastSyncAt] ?: 0L,
         webdavLastMessage = this[Keys.webdavLastMessage].orEmpty(),
         webdavLastUploadedNickname = this[Keys.webdavLastUploadedNickname].orEmpty(),
+        webdavFileEtag = this[Keys.webdavFileEtag].orEmpty(),
+        webdavNickEtag = this[Keys.webdavNickEtag].orEmpty(),
+        webdavConflict = this[Keys.webdavConflict] ?: false,
         webdavMigrationMode = this[Keys.webdavMigrationMode] ?: false,
         updateUseMirror = this[Keys.updateUseMirror] ?: true,
         updateUseMirror2 = this[Keys.updateUseMirror2] ?: true,
@@ -542,6 +559,9 @@ class SettingsRepository(private val context: Context) {
         val webdavLastSyncAt = longPreferencesKey("webdav_last_sync_at")
         val webdavLastMessage = stringPreferencesKey("webdav_last_message")
         val webdavLastUploadedNickname = stringPreferencesKey("webdav_last_uploaded_nickname")
+        val webdavFileEtag = stringPreferencesKey("webdav_file_etag")
+        val webdavNickEtag = stringPreferencesKey("webdav_nick_etag")
+        val webdavConflict = booleanPreferencesKey("webdav_conflict")
         val webdavMigrationMode = booleanPreferencesKey("webdav_migration_mode")
         val updateUseMirror = booleanPreferencesKey("update_use_mirror")
         val updateUseMirror2 = booleanPreferencesKey("update_use_mirror_2")

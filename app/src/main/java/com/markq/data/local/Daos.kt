@@ -77,6 +77,17 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE deleted = 1")
     suspend fun getDeleted(): List<EntryWithAttachments>
 
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM entries
+        WHERE deleted = 1
+          AND (deletedAt IS NULL OR deletedAt >= :since)
+        ORDER BY deletedAt DESC
+        """,
+    )
+    fun observeRecentlyDeleted(since: Long): Flow<List<EntryWithAttachments>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: EntryEntity)
 

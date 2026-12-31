@@ -35,6 +35,7 @@ data class MarkEntry(
     val targetAt: Instant? = null,
     val showOccurredOnTimetable: Boolean = false,
     val showTargetOnTimetable: Boolean = false,
+    val remindOnTarget: Boolean = false,
     val scope: String = MarkScope.SHARED,
 ) {
     fun tieBreakKey(): String =
@@ -50,6 +51,7 @@ data class MarkEntry(
             targetAt?.toString().orEmpty(),
             showOccurredOnTimetable.toString(),
             showTargetOnTimetable.toString(),
+            remindOnTarget.toString(),
             MarkScope.normalize(scope),
             completed.toString(),
             deleted.toString(),
@@ -88,6 +90,7 @@ object EntryMerge {
             targetAt = content.targetAt,
             showOccurredOnTimetable = content.showOccurredOnTimetable,
             showTargetOnTimetable = content.showTargetOnTimetable,
+            remindOnTarget = content.remindOnTarget,
             scope = MarkScope.normalize(content.scope),
         )
     }

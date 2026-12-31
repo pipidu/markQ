@@ -10,16 +10,15 @@ package com.markq.core
 object SyncConflict {
     const val MAX_MERGED_PUTS = 4
 
-    enum class FileAction { UploadAttachments, DeleteRemoteFiles }
+    enum class FileAction { UploadAttachments, KeepRemoteFiles }
 
     /**
      * Remote files follow the entry that was actually written after merge.
-     * [preMergeDeleted] is the local flag from before that merge. It must not
-     * delete the files collection or skip uploads when the merged entry is alive.
+     * Deleted entries keep `files/{id}` until [TombstoneGc] expires so a restore
+     * can pull the attachments back. [preMergeDeleted] is unused for deletion.
      */
     fun filesFollowMergedEntry(preMergeDeleted: Boolean, mergedDeleted: Boolean): FileAction {
-        if (preMergeDeleted == mergedDeleted && mergedDeleted) return FileAction.DeleteRemoteFiles
-        return if (mergedDeleted) FileAction.DeleteRemoteFiles else FileAction.UploadAttachments
+        return if (mergedDeleted) FileAction.KeepRemoteFiles else FileAction.UploadAttachments
     }
 
     /** Dropping If-Match is only safe when the remote resource is already gone. */

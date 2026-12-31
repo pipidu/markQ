@@ -364,6 +364,16 @@ fun EditorScreen(
                         modifier = Modifier.clickable { vm.setShowTargetOnTimetable(!state.showTargetOnTimetable) },
                     )
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = state.remindOnTarget,
+                        onCheckedChange = vm::setRemindOnTarget,
+                    )
+                    Text(
+                        stringResource(R.string.remind_on_target),
+                        modifier = Modifier.clickable { vm.setRemindOnTarget(!state.remindOnTarget) },
+                    )
+                }
             }
             Spacer(Modifier.height(12.dp))
             Row(

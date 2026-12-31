@@ -285,6 +285,11 @@ private fun HomeTabs(
         if (data.trim().startsWith("${MarkQLink.SCHEME}:", ignoreCase = true)) {
             openTab("markq")
         }
+        val markId = incoming.second?.getStringExtra(cn.sysu.kcb.notify.ClassAlarmScheduler.EXTRA_MARK_ID)
+        if (!markId.isNullOrBlank()) {
+            pendingMarkId = markId
+            openTab("markq")
+        }
     }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),

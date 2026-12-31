@@ -24,18 +24,36 @@ class WebDavClient {
         .followSslRedirects(false)
         .build()
 
-    suspend fun upload(fileUrl: String, user: String, password: String, body: String) = withContext(Dispatchers.IO) {
+    suspend fun upload(
+        fileUrl: String,
+        user: String,
+        password: String,
+        body: String,
+        ifMatch: String? = null,
+        force: Boolean = false,
+    ): String? = withContext(Dispatchers.IO) {
         val url = normalizeFileUrl(fileUrl)
         ensureParents(url, user, password)
-        var response = putFile(url, user, password, body)
+        val match = if (force) null else ifMatch?.trim()?.takeIf { it.isNotEmpty() }
+        var response = putFile(url, user, password, body, match)
         if (response.code == 404) {
             forgetParents(url, user)
             ensureParents(url, user, password)
-            response = putFile(url, user, password, body)
+            response = putFile(url, user, password, body, match)
+        }
+        if (response.code == 412 && match != null) {
+            val live = runCatching { headEtag(url, user, password) }.getOrNull()
+            if (!live.isNullOrBlank() && normalizeEtag(live) == normalizeEtag(match) && live != match) {
+                response = putFile(url, user, password, body, live)
+            }
+        }
+        if (response.code == 412) {
+            throw WebDavConflictException()
         }
         if (response.code !in 200..204) {
             throw ImportFailedException(errorMessage("上传", response.code, response.body))
         }
+        response.etag ?: runCatching { headEtag(url, user, password) }.getOrNull()
     }
 
     suspend fun delete(fileUrl: String, user: String, password: String) = withContext(Dispatchers.IO) {
@@ -54,22 +72,26 @@ class WebDavClient {
         }
     }
 
-    suspend fun download(fileUrl: String, user: String, password: String): String = withContext(Dispatchers.IO) {
-        val url = normalizeFileUrl(fileUrl)
-        val response = execute(
-            Request.Builder()
-                .url(url)
-                .header("Authorization", davAuth(user, password))
-                .header("User-Agent", UA)
-                .get()
-                .build(),
-        )
-        when (response.code) {
-            in 200..299 -> response.body.removePrefix("\uFEFF")
-            404, 409 -> throw ImportFailedException("云端还没有课表文件，请先上传")
-            else -> throw ImportFailedException(errorMessage("下载", response.code, response.body))
+    suspend fun download(fileUrl: String, user: String, password: String): String =
+        downloadWithEtag(fileUrl, user, password).body
+
+    suspend fun downloadWithEtag(fileUrl: String, user: String, password: String): DavDownload =
+        withContext(Dispatchers.IO) {
+            val url = normalizeFileUrl(fileUrl)
+            val response = execute(
+                Request.Builder()
+                    .url(url)
+                    .header("Authorization", davAuth(user, password))
+                    .header("User-Agent", UA)
+                    .get()
+                    .build(),
+            )
+            when (response.code) {
+                in 200..299 -> DavDownload(response.body.removePrefix("\uFEFF"), response.etag)
+                404, 409 -> throw ImportFailedException("云端还没有课表文件，请先上传")
+                else -> throw ImportFailedException(errorMessage("下载", response.code, response.body))
+            }
         }
-    }
 
     suspend fun listJsonFiles(
         fileUrl: String,
@@ -168,28 +190,51 @@ class WebDavClient {
         }
     }
 
-    private fun putFile(url: HttpUrl, user: String, password: String, body: String): DavResponse =
-        execute(
+    private fun putFile(
+        url: HttpUrl,
+        user: String,
+        password: String,
+        body: String,
+        ifMatch: String?,
+    ): DavResponse {
+        val builder = Request.Builder()
+            .url(url)
+            .header("Authorization", davAuth(user, password))
+            .header("User-Agent", UA)
+            .header("Overwrite", "T")
+            .put(body.toByteArray(Charsets.UTF_8).toRequestBody(OCTET))
+        if (!ifMatch.isNullOrBlank()) builder.header("If-Match", ifMatch)
+        return execute(builder.build())
+    }
+
+    private fun headEtag(url: HttpUrl, user: String, password: String): String? {
+        val response = execute(
             Request.Builder()
                 .url(url)
                 .header("Authorization", davAuth(user, password))
                 .header("User-Agent", UA)
-                .header("Overwrite", "T")
-                .put(body.toByteArray(Charsets.UTF_8).toRequestBody(OCTET))
+                .head()
                 .build(),
         )
+        return response.etag
+    }
 
     private fun execute(request: Request): DavResponse {
         var current = request
         repeat(5) {
-            val (code, location, text) = http.newCall(current).execute().use { response ->
-                Triple(response.code, response.header("Location"), response.body?.string().orEmpty())
+            val captured = http.newCall(current).execute().use { response ->
+                DavResponse(
+                    code = response.code,
+                    body = response.body?.string().orEmpty(),
+                    etag = response.header("ETag") ?: response.header("Etag"),
+                    location = response.header("Location"),
+                )
             }
-            if (code in listOf(301, 302, 307, 308) && !location.isNullOrBlank()) {
-                val next = current.url.resolve(location) ?: return DavResponse(code, text)
+            if (captured.code in listOf(301, 302, 307, 308) && !captured.location.isNullOrBlank()) {
+                val next = current.url.resolve(captured.location) ?: return captured
                 current = current.newBuilder().url(next).build()
             } else {
-                return DavResponse(code, text)
+                return captured
             }
         }
         throw ImportFailedException("WebDAV 重定向过多")
@@ -324,11 +369,25 @@ class WebDavClient {
 
         fun stemOf(filename: String): String = filename.removeSuffix(".json").removeSuffix(".JSON")
 
+        fun normalizeEtag(raw: String?): String? {
+            val value = raw?.trim()?.removePrefix("W/")?.trim()?.trim('"')?.trim().orEmpty()
+            return value.takeIf { it.isNotEmpty() }
+        }
+
         private fun decodePath(value: String): String =
             runCatching {
                 URLDecoder.decode(value.replace("+", "%2B"), Charsets.UTF_8.name())
             }.getOrDefault(value)
     }
 
-    private data class DavResponse(val code: Int, val body: String)
+    data class DavDownload(val body: String, val etag: String?)
+
+    private data class DavResponse(
+        val code: Int,
+        val body: String,
+        val etag: String? = null,
+        val location: String? = null,
+    )
 }
+
+class WebDavConflictException : ImportFailedException("云端有更新")

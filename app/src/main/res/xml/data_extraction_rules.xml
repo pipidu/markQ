@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="kcb_webdav.xml" />
+        <exclude domain="sharedpref" path="kcb_webdav_plain.xml" />
+        <exclude domain="sharedpref" path="markq_webdav.xml" />
+        <exclude domain="sharedpref" path="markq_webdav_plain.xml" />
+        <exclude domain="sharedpref" path="markq_boot.xml" />
+        <exclude domain="sharedpref" path="kcb_boot.xml" />
+        <exclude domain="file" path="datastore/markq_settings.preferences_pb" />
+        <exclude domain="file" path="datastore/kcb_settings.preferences_pb" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="kcb_webdav.xml" />
+        <exclude domain="sharedpref" path="kcb_webdav_plain.xml" />
+        <exclude domain="sharedpref" path="markq_webdav.xml" />
+        <exclude domain="sharedpref" path="markq_webdav_plain.xml" />
+        <exclude domain="sharedpref" path="markq_boot.xml" />
+        <exclude domain="sharedpref" path="kcb_boot.xml" />
+        <exclude domain="file" path="datastore/markq_settings.preferences_pb" />
+        <exclude domain="file" path="datastore/kcb_settings.preferences_pb" />
+    </device-transfer>
+</data-extraction-rules>

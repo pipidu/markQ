@@ -7,9 +7,10 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import com.markq.core.WebDavHostPrefs
-import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore by preferencesDataStore("markq_settings")
 
@@ -67,14 +68,16 @@ class SettingsStore(context: Context) {
     private val appContext = context.applicationContext
     private val dataStore = appContext.settingsDataStore
     private val boot = appContext.getSharedPreferences("markq_boot", Context.MODE_PRIVATE)
+    private val secrets = MarkQSecrets(appContext)
+    private val secretTick = MutableStateFlow(0)
 
-    val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
+    val settings: Flow<AppSettings> = combine(dataStore.data, secretTick) { prefs, _ ->
         AppSettings(
             nickname = prefs[NICKNAME].orEmpty(),
             webdavUrl = prefs[URL].orEmpty(),
             remoteDir = prefs[REMOTE_DIR].orEmpty(),
             username = prefs[USERNAME].orEmpty(),
-            password = prefs[PASSWORD].orEmpty(),
+            password = secrets.password().ifBlank { prefs[PASSWORD].orEmpty() },
             lastSyncEpochMs = prefs[LAST_SYNC] ?: 0L,
             backgroundSync = prefs[BACKGROUND_SYNC] ?: true,
             githubUpdateMirror = prefs[GITHUB_UPDATE_MIRROR] ?: true,
@@ -87,7 +90,7 @@ class SettingsStore(context: Context) {
             privateDir = prefs[PRIVATE_DIR]?.trim()?.trim('/')?.takeIf { it.isNotEmpty() }
                 ?: com.markq.core.MarkPrivateDav.DEFAULT_DIR,
             privateUsername = prefs[PRIVATE_USERNAME].orEmpty(),
-            privatePassword = prefs[PRIVATE_PASSWORD].orEmpty(),
+            privatePassword = secrets.privatePassword().ifBlank { prefs[PRIVATE_PASSWORD].orEmpty() },
         ).also { writeBoot(it) }
     }
 
@@ -132,7 +135,33 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
-    suspend fun current(): AppSettings = settings.first().also { writeBoot(it) }
+    suspend fun current(): AppSettings {
+        migrateSecrets()
+        return settings.first().also { writeBoot(it) }
+    }
+
+    suspend fun migrateSecrets() {
+        val prefs = dataStore.data.first()
+        val migrated = MarkQSecretMigration.migrate(
+            plainShared = prefs[PASSWORD],
+            plainPrivate = prefs[PRIVATE_PASSWORD],
+            encryptedShared = secrets.password(),
+            encryptedPrivate = secrets.privatePassword(),
+        )
+        if (migrated.sharedPassword.isNotBlank() && secrets.password() != migrated.sharedPassword) {
+            secrets.savePassword(migrated.sharedPassword)
+        }
+        if (migrated.privatePassword.isNotBlank() && secrets.privatePassword() != migrated.privatePassword) {
+            secrets.savePrivatePassword(migrated.privatePassword)
+        }
+        if (prefs.contains(PASSWORD) || prefs.contains(PRIVATE_PASSWORD)) {
+            dataStore.edit { stored ->
+                stored.remove(PASSWORD)
+                stored.remove(PRIVATE_PASSWORD)
+            }
+        }
+        secretTick.value = secretTick.value + 1
+    }
 
     suspend fun saveServer(
         nickname: String,
@@ -143,13 +172,15 @@ class SettingsStore(context: Context) {
     ) {
         val nick = nickname.trim()
         require(nick.isNotEmpty()) { "nickname" }
+        secrets.savePassword(password)
         dataStore.edit { prefs ->
             prefs[NICKNAME] = nick
             prefs[URL] = url.trim()
             prefs[REMOTE_DIR] = remoteDir.trim().trim('/')
             prefs[USERNAME] = username.trim()
-            prefs[PASSWORD] = password
+            prefs.remove(PASSWORD)
         }
+        secretTick.value = secretTick.value + 1
     }
 
     suspend fun savePrivateBackup(
@@ -158,12 +189,14 @@ class SettingsStore(context: Context) {
         username: String,
         password: String,
     ) {
+        secrets.savePrivatePassword(password)
         dataStore.edit { prefs ->
             prefs[PRIVATE_URL] = url.trim()
             prefs[PRIVATE_DIR] = dir.trim().trim('/').ifBlank { com.markq.core.MarkPrivateDav.DEFAULT_DIR }
             prefs[PRIVATE_USERNAME] = username.trim()
-            prefs[PRIVATE_PASSWORD] = password
+            prefs.remove(PRIVATE_PASSWORD)
         }
+        secretTick.value = secretTick.value + 1
     }
 
     suspend fun saveNickname(nickname: String) {

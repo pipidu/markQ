@@ -35,6 +35,7 @@ data class EntryEntity(
     val targetAt: Long? = null,
     val showOccurredOnTimetable: Boolean = false,
     val showTargetOnTimetable: Boolean = false,
+    val remindOnTarget: Boolean = false,
     val scope: String = com.markq.core.MarkScope.SHARED,
     val syncedScope: String? = null,
 )
@@ -96,6 +97,7 @@ data class EntryWithAttachments(
         targetAt = entry.targetAt?.let(Instant::ofEpochMilli),
         showOccurredOnTimetable = entry.showOccurredOnTimetable,
         showTargetOnTimetable = entry.showTargetOnTimetable,
+        remindOnTarget = entry.remindOnTarget,
         scope = com.markq.core.MarkScope.normalize(entry.scope),
         attachments = attachments.map {
             MarkAttachment(
@@ -192,6 +194,7 @@ fun MarkEntry.toEntity(
     targetAt = targetAt?.toEpochMilli(),
     showOccurredOnTimetable = showOccurredOnTimetable,
     showTargetOnTimetable = showTargetOnTimetable,
+    remindOnTarget = remindOnTarget,
     scope = com.markq.core.MarkScope.normalize(scope),
     syncedScope = syncedScope,
 )
