@@ -107,6 +107,24 @@ class ExamTimetableTest {
     }
 
     @Test
+    fun clockLabelKeepsTheFullStartAndEnd() {
+        val exam = exam(
+            name = "离散数学",
+            date = "2027-01-04",
+            start = "09:30",
+            end = "11:30",
+        )
+        assertEquals("09:30-11:30", ExamTimetable.clockLabel(exam))
+        val ranged = exam(
+            name = "英语",
+            date = "2027-01-04",
+            start = "09:30-11:30",
+            end = "",
+        )
+        assertEquals("09:30-11:30", ExamTimetable.clockLabel(ranged))
+    }
+
+    @Test
     fun rangeInsideStartTimeStillSpansTheRealDuration() {
         val exam = exam(
             name = "英语",

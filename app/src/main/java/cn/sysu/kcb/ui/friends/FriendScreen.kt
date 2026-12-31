@@ -83,6 +83,7 @@ import cn.sysu.kcb.ui.timetable.resolveWeekStart
 import cn.sysu.kcb.ui.timetable.stickyNotesOnWeek
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.max
@@ -90,7 +91,16 @@ import kotlin.math.max
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendScreen(viewModel: AppViewModel, onSetupSync: () -> Unit) {
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val settings by remember {
+        viewModel.settings
+            .map { it.copy(webdavLastSyncAt = 0L, webdavLastMessage = "") }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(
+        viewModel.settings.value.copy(webdavLastSyncAt = 0L, webdavLastMessage = ""),
+    )
+    val webdavLastSyncAt by remember {
+        viewModel.settings.map { it.webdavLastSyncAt }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(viewModel.settings.value.webdavLastSyncAt)
     val webdavBusy by viewModel.webdavBusy.collectAsStateWithLifecycle()
     val nickError by viewModel.webdavNicknameError.collectAsStateWithLifecycle()
     val friends by KcbApp.instance.container.friends.observe().collectAsStateWithLifecycle(emptyList())
@@ -108,8 +118,8 @@ fun FriendScreen(viewModel: AppViewModel, onSetupSync: () -> Unit) {
 
     val canSync = settings.webdavUrl.isNotBlank() && settings.webdavNickname.isNotBlank()
 
-    LaunchedEffect(settings.webdavUrl, settings.webdavNickname, settings.webdavLastSyncAt) {
-        if (canSync && System.currentTimeMillis() - settings.webdavLastSyncAt > 10 * 60 * 1000L) {
+    LaunchedEffect(settings.webdavUrl, settings.webdavNickname, webdavLastSyncAt) {
+        if (canSync && System.currentTimeMillis() - webdavLastSyncAt > 10 * 60 * 1000L) {
             viewModel.refreshFriends(silent = true)
         }
     }
@@ -596,9 +606,11 @@ private fun FriendExamPane(pack: SharePack, viewerSemester: String, friendKey: S
     var userPickedExamSemester by remember(friendKey, pack.exportedAt, viewerSemester) { mutableStateOf(false) }
     var selectedWeekId by rememberSaveable(examSemester, pack.exportedAt) { mutableStateOf("all") }
     var semesterMenu by remember { mutableStateOf(false) }
-    val examWeeks = pack.examWeeks.filter { it.acadYearSemester == examSemester }
-    val exams = allExams.filter { it.acadYearSemester == examSemester }
-    val visible = exams.filter { selectedWeekId == "all" || it.examWeekId == selectedWeekId }
+    val examWeeks = remember(pack, examSemester) { pack.examWeeks.filter { it.acadYearSemester == examSemester } }
+    val exams = remember(allExams, examSemester) { allExams.filter { it.acadYearSemester == examSemester } }
+    val visible = remember(exams, selectedWeekId) {
+        exams.filter { selectedWeekId == "all" || it.examWeekId == selectedWeekId }
+    }
 
     LaunchedEffect(semesterOptions, viewerSemester, userPickedExamSemester) {
         if (userPickedExamSemester && examSemester in semesterOptions) return@LaunchedEffect

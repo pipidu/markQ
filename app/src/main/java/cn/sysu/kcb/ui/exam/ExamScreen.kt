@@ -44,19 +44,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.sysu.kcb.KcbApp
 import cn.sysu.kcb.domain.SemesterRange
 import cn.sysu.kcb.ui.AppViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExamScreen(viewModel: AppViewModel) {
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val selectedSemester by remember {
+        viewModel.settings.map { it.selectedSemester }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(viewModel.settings.value.selectedSemester)
     val repo = KcbApp.instance.container.timetable
     val semesters by repo.semesters.collectAsStateWithLifecycle(emptyList())
     val examSemesterIds by repo.populatedExamSemesters.collectAsStateWithLifecycle(emptyList())
-    val currentAnchor = remember(settings.selectedSemester, semesters) {
+    val currentAnchor = remember(selectedSemester, semesters) {
         semesters.firstOrNull { it.isCurrent }?.acadYearSemester
-            ?: settings.selectedSemester.takeIf { it.isNotBlank() }
+            ?: selectedSemester.takeIf { it.isNotBlank() }
             ?: SemesterRange.guessCurrent()
     }
     val semesterOptions = remember(examSemesterIds) {
@@ -68,9 +72,9 @@ fun ExamScreen(viewModel: AppViewModel) {
     var selectedWeekId by rememberSaveable { mutableStateOf("all") }
     var semesterMenu by remember { mutableStateOf(false) }
 
-    LaunchedEffect(settings.selectedSemester, semesters, examSemesterIds, userPickedSemester, semesterOptions) {
+    LaunchedEffect(selectedSemester, semesters, examSemesterIds, userPickedSemester, semesterOptions) {
         if (userPickedSemester && examSemester.isNotBlank()) return@LaunchedEffect
-        val current = settings.selectedSemester.takeIf { it.isNotBlank() }
+        val current = selectedSemester.takeIf { it.isNotBlank() }
             ?: semesters.firstOrNull { it.isCurrent }?.acadYearSemester
             ?: currentAnchor
         examSemester = when {
@@ -80,15 +84,21 @@ fun ExamScreen(viewModel: AppViewModel) {
         }
     }
 
-    val examWeeks by repo.examWeeks(examSemester).collectAsStateWithLifecycle(emptyList())
-    val exams by repo.exams(examSemester).collectAsStateWithLifecycle(emptyList())
+    val examWeekFlow = remember(examSemester) { repo.examWeeks(examSemester) }
+    val examFlow = remember(examSemester) { repo.exams(examSemester) }
+    val examWeeks by examWeekFlow.collectAsStateWithLifecycle(emptyList())
+    val exams by examFlow.collectAsStateWithLifecycle(emptyList())
 
     LaunchedEffect(examSemester) {
         selectedWeekId = "all"
     }
 
-    val visible = exams.filter { selectedWeekId == "all" || it.examWeekId == selectedWeekId }
-    val otherSemesterWithExams = examSemesterIds.firstOrNull { it != examSemester }
+    val visible = remember(exams, selectedWeekId) {
+        exams.filter { selectedWeekId == "all" || it.examWeekId == selectedWeekId }
+    }
+    val otherSemesterWithExams = remember(examSemesterIds, examSemester) {
+        examSemesterIds.firstOrNull { it != examSemester }
+    }
 
     Scaffold(
         topBar = {

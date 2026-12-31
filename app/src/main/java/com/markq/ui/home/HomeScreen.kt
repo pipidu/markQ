@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -84,6 +85,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.markq.LocaleHelper
 import cn.sysu.kcb.R
 import com.markq.core.MarkColor
@@ -640,18 +642,29 @@ private fun MarkCard(
                         }
                     }
                 }
-                val images = row.attachments.filter { it.kind == "image" && !it.localPath.isNullOrBlank() }
-                val files = row.attachments.filter { it.kind != "image" }
+                val images = remember(row.attachments) {
+                    row.attachments.filter { it.kind == "image" && !it.localPath.isNullOrBlank() }
+                }
+                val files = remember(row.attachments) { row.attachments.filter { it.kind != "image" } }
                 if (images.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
+                    val context = LocalContext.current
+                    val thumbPx = with(LocalDensity.current) { 64.dp.roundToPx() }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         images.take(3).forEach { att ->
+                            val path = att.localPath!!
                             AsyncImage(
-                                model = File(att.localPath!!),
+                                model = remember(path, thumbPx) {
+                                    ImageRequest.Builder(context)
+                                        .data(File(path))
+                                        .size(thumbPx)
+                                        .crossfade(false)
+                                        .build()
+                                },
                                 contentDescription = att.name,
                                 modifier = Modifier
                                     .size(64.dp)
-                                    .clickable { onOpenImage(File(att.localPath!!), att.name) },
+                                    .clickable { onOpenImage(File(path), att.name) },
                                 contentScale = ContentScale.Crop,
                             )
                         }

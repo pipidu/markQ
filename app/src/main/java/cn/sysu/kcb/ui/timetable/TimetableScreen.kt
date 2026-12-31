@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -78,12 +79,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -109,6 +110,7 @@ import cn.sysu.kcb.data.repo.TimetableSnapshot
 import cn.sysu.kcb.domain.CourseCardText
 import cn.sysu.kcb.domain.CourseColors
 import cn.sysu.kcb.domain.CourseField
+import cn.sysu.kcb.domain.ExamCardText
 import cn.sysu.kcb.domain.ExamTimetable
 import cn.sysu.kcb.domain.PlacedCourse
 import cn.sysu.kcb.domain.PlacedExam
@@ -1054,6 +1056,7 @@ internal fun TimetableGrid(
     val cards = remember(placed, courses) { placed ?: courses.map { PlacedCourse(it) } }
     val groups = remember(cards) { overlapGroups(cards) }
     val examLanes = remember(exams) { ExamTimetable.layoutLanes(exams) }
+    val textMeasurer = rememberTextMeasurer(cacheSize = 64)
     val vScroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(vScroll)) {
         val colW = (maxWidth - timeW) / 7
@@ -1322,6 +1325,7 @@ internal fun TimetableGrid(
                         course = course,
                         highlights = highlights,
                         ink = ink,
+                        textMeasurer = textMeasurer,
                     )
                     if (group.size > 1) {
                         Text(
@@ -1352,13 +1356,15 @@ internal fun TimetableGrid(
                             start = timeW + colW * (placedExam.dayOfWeek - 1) + laneW * lane.lane + 1.dp,
                             top = headerH + periodH * placedExam.startOffset + 1.dp,
                         )
-                        .size(width = laneW - 2.dp, height = cardH)
+                        .width(laneW - 2.dp)
+                        .heightIn(min = cardH)
+                        .wrapContentHeight()
                         .clip(RoundedCornerShape(5.dp))
                         .background(Color(ExamTimetable.CARD_COLOR))
                         .clickable { onExams?.invoke(listOf(exam)) }
                         .padding(horizontal = 2.dp, vertical = 2.dp),
                 ) {
-                    ExamCardBody(exam)
+                    ExamCardBody(exam, textMeasurer, cardH)
                 }
             }
             if (notes.isNotEmpty() && onNoteEdit != null) {
@@ -1388,42 +1394,64 @@ internal fun TimetableGrid(
 }
 
 @Composable
-private fun ExamCardBody(exam: ExamEntity) {
+private fun ExamCardBody(
+    exam: ExamEntity,
+    textMeasurer: TextMeasurer,
+    minHeight: Dp,
+) {
     val place = displayPlace(exam.classroom)
-    val clock = listOf(exam.startTime, exam.endTime).filter { it.isNotBlank() }.joinToString("-")
-    Column(Modifier.fillMaxSize()) {
-        Text(
-            "考试",
-            color = Color.White,
-            style = compactMeta,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            exam.subjectName,
-            color = Color.White,
-            style = compactName,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (clock.isNotBlank()) {
-            Text(
-                clock,
-                color = Color.White,
+    val clock = ExamTimetable.clockLabel(exam)
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = minHeight - 4.dp)) {
+        val density = LocalDensity.current
+        val widthPx = constraints.maxWidth
+        val minHeightPx = with(density) { (minHeight - 4.dp).roundToPx() }.coerceAtLeast(0)
+        val clockH = if (clock.isNotBlank()) {
+            textMeasurer.measure(
+                text = clock,
                 style = compactMeta,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+                constraints = Constraints(maxWidth = widthPx),
+            ).size.height
+        } else {
+            0
         }
-        if (place.isNotBlank()) {
-            Text(
-                place,
-                color = Color.White,
+        val placeH = if (place.isNotBlank()) {
+            textMeasurer.measure(
+                text = place,
                 style = compactMeta,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+                constraints = Constraints(maxWidth = widthPx),
+            ).size.height
+        } else {
+            0
+        }
+        val reserved = clockH + placeH
+        val nameLinePx = with(density) { compactName.lineHeight.roundToPx() }.coerceAtLeast(1)
+        val nameMaxLines = ExamCardText.nameMaxLines(minHeightPx, nameLinePx, reserved)
+        Column(Modifier.fillMaxWidth()) {
+            if (clock.isNotBlank()) {
+                Text(
+                    clock,
+                    color = Color.White,
+                    style = compactMeta,
+                    softWrap = true,
+                )
+            }
+            if (place.isNotBlank()) {
+                Text(
+                    place,
+                    color = Color.White,
+                    style = compactMeta,
+                    softWrap = true,
+                )
+            }
+            if (nameMaxLines > 0 && exam.subjectName.isNotBlank()) {
+                Text(
+                    exam.subjectName,
+                    color = Color.White,
+                    style = compactName,
+                    maxLines = nameMaxLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -1459,86 +1487,58 @@ private fun CourseCardBody(
     course: CourseEntity,
     highlights: Set<CourseField>,
     ink: Color,
+    textMeasurer: TextMeasurer,
 ) {
     val showTime = CourseField.TIME in highlights
     val showTeacher = course.teacher.isNotBlank() || CourseField.TEACHER in highlights
     val showPlace = course.place.isNotBlank() || CourseField.PLACE in highlights
     val showNotes = course.notes.isNotBlank() || CourseField.NOTES in highlights
     val placeText = if (showPlace) displayPlace(course.place).ifBlank { "地点已清空" } else ""
-    SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        val loose = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
-        fun measure(slot: String, content: @Composable () -> Unit) =
-            subcompose(slot, content).first().measure(loose.copy(maxWidth = width))
-        val time = if (showTime) {
-            measure("time") {
+    val timeText = "${weekdayLabel(course.dayOfWeek)} ${course.startPeriod}-${course.endPeriod}节"
+    val teacherText = course.teacher.ifBlank { "教师已清空" }
+    val notesText = course.notes.ifBlank { "备注已清空" }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val widthPx = constraints.maxWidth
+        val heightPx = constraints.maxHeight
+        fun metaHeight(text: String, highlight: Boolean, maxLines: Int = Int.MAX_VALUE): Int {
+            val pad = if (highlight) with(density) { 2.dp.roundToPx() } else 0
+            return textMeasurer.measure(
+                text = text,
+                style = compactMeta,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
+                constraints = Constraints(maxWidth = (widthPx - pad).coerceAtLeast(0)),
+            ).size.height
+        }
+        val timeH = if (showTime) metaHeight(timeText, highlight = true) else 0
+        val teacherH = if (showTeacher) metaHeight(teacherText, CourseField.TEACHER in highlights, maxLines = 1) else 0
+        val placeH = if (showPlace) metaHeight(placeText, CourseField.PLACE in highlights) else 0
+        val notesH = if (showNotes) {
+            with(density) { 10.dp.roundToPx() } + metaHeight(notesText, CourseField.NOTES in highlights, maxLines = 2)
+        } else {
+            0
+        }
+        val shownNotes = showNotes && timeH + teacherH + placeH + notesH <= heightPx
+        val reserved = timeH + teacherH + placeH + if (shownNotes) notesH else 0
+        val nameLinePx = with(density) { compactName.lineHeight.roundToPx() }.coerceAtLeast(1)
+        val nameBudget = (heightPx - reserved).coerceAtLeast(0)
+        val nameMaxLines = if (nameBudget < nameLinePx) {
+            0
+        } else {
+            CourseCardText.nameMaxLines(nameBudget, nameLinePx, reservedPx = 0)
+        }
+        Column(Modifier.fillMaxSize()) {
+            if (showTime) {
                 CourseLine(
-                    "${weekdayLabel(course.dayOfWeek)} ${course.startPeriod}-${course.endPeriod}节",
+                    timeText,
                     compactMeta,
                     ink,
                     highlight = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-        } else {
-            null
-        }
-        val teacher = if (showTeacher) {
-            measure("teacher") {
-                CourseLine(
-                    course.teacher.ifBlank { "教师已清空" },
-                    compactMeta,
-                    ink,
-                    CourseField.TEACHER in highlights,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        } else {
-            null
-        }
-        val place = if (showPlace) {
-            measure("place") {
-                CourseLine(
-                    placeText,
-                    compactMeta,
-                    ink,
-                    CourseField.PLACE in highlights,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        } else {
-            null
-        }
-        val notes = if (showNotes) {
-            measure("notes") {
-                Column(Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(10.dp))
-                    CourseLine(
-                        course.notes.ifBlank { "备注已清空" },
-                        compactMeta,
-                        ink,
-                        CourseField.NOTES in highlights,
-                        maxLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        } else {
-            null
-        }
-        val shownNotes = notes?.takeIf { (time?.height ?: 0) + (teacher?.height ?: 0) + (place?.height ?: 0) + it.height <= height }
-        val reserved = (time?.height ?: 0) + (teacher?.height ?: 0) + (place?.height ?: 0) + (shownNotes?.height ?: 0)
-        val nameLinePx = compactName.lineHeight.roundToPx().coerceAtLeast(1)
-        val nameBudget = (height - reserved).coerceAtLeast(0)
-        val nameMaxLines = if (nameBudget < nameLinePx) {
-            0
-        } else {
-            CourseCardText.nameMaxLines(nameBudget, nameLinePx, reservedPx = 0)
-        }
-        val name = if (nameMaxLines > 0) {
-            subcompose("name") {
+            if (nameMaxLines > 0) {
                 CourseLine(
                     course.courseName,
                     compactName,
@@ -1547,22 +1547,37 @@ private fun CourseCardBody(
                     maxLines = nameMaxLines,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }.first().measure(loose.copy(maxWidth = width, maxHeight = nameBudget))
-        } else {
-            null
-        }
-        layout(width, height) {
-            var y = 0
-            fun placeAt(item: Placeable?) {
-                if (item == null) return
-                item.placeRelative(0, y)
-                y += item.height
             }
-            placeAt(time)
-            placeAt(name)
-            placeAt(teacher)
-            placeAt(place)
-            placeAt(shownNotes)
+            if (showTeacher) {
+                CourseLine(
+                    teacherText,
+                    compactMeta,
+                    ink,
+                    CourseField.TEACHER in highlights,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (showPlace) {
+                CourseLine(
+                    placeText,
+                    compactMeta,
+                    ink,
+                    CourseField.PLACE in highlights,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (shownNotes) {
+                Spacer(Modifier.height(10.dp))
+                CourseLine(
+                    notesText,
+                    compactMeta,
+                    ink,
+                    CourseField.NOTES in highlights,
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
@@ -1595,8 +1610,10 @@ private fun CourseLine(
     )
 }
 
+private val seatSuffix = Regex("（\\d+座）|\\(\\d+座\\)")
+
 private fun displayPlace(place: String): String =
-    place.replace(Regex("（\\d+座）|\\(\\d+座\\)"), "").replace("/", "\n").trim()
+    place.replace(seatSuffix, "").replace("/", "\n").trim()
 
 @Composable
 private fun highlightFill(color: Long): Color {

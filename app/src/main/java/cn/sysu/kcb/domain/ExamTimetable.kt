@@ -167,6 +167,23 @@ object ExamTimetable {
         return null
     }
 
+    fun clockLabel(exam: ExamEntity): String {
+        val start = parseClock(exam.startTime)
+        val end = parseClock(exam.endTime)
+        if (start != null && end != null && !end.isBefore(start)) {
+            return "${formatClock(start)}-${formatClock(end)}"
+        }
+        val fromStart = clocksIn(exam.startTime)
+        if (fromStart.size >= 2 && fromStart[1].isAfter(fromStart[0])) {
+            return "${formatClock(fromStart[0])}-${formatClock(fromStart[1])}"
+        }
+        val fromEnd = clocksIn(exam.endTime)
+        if (fromEnd.size >= 2 && fromEnd[1].isAfter(fromEnd[0])) {
+            return "${formatClock(fromEnd[0])}-${formatClock(fromEnd[1])}"
+        }
+        return listOf(exam.startTime, exam.endTime).filter { it.isNotBlank() }.joinToString("-")
+    }
+
     fun parseClock(raw: String): LocalTime? {
         val text = raw.trim().replace('：', ':')
         if (text.isBlank()) return null
@@ -189,6 +206,9 @@ object ExamTimetable {
         if (start != null) return start to start.plusMinutes(1)
         return null
     }
+
+    private fun formatClock(time: LocalTime): String =
+        "%02d:%02d".format(time.hour, time.minute)
 
     private fun clocksIn(raw: String): List<LocalTime> =
         CLOCK.findAll(raw.replace('：', ':')).mapNotNull { match ->
